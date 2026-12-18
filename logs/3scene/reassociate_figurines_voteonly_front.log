@@ -1,0 +1,350 @@
+/data/conda_envs/gaussian_grouping/lib/python3.10/site-packages/torchvision/datapoints/__init__.py:12: UserWarning: The torchvision.datapoints and torchvision.transforms.v2 namespaces are still Beta. While we do not expect major breaking changes, some APIs may still change according to user feedback. Please submit any feedback you may have in this issue: https://github.com/pytorch/vision/issues/6753, and you can also check out https://github.com/pytorch/vision/issues/7319 to learn more about the APIs that we suspect might involve future changes. You can silence this warning by calling torchvision.disable_beta_transforms_warning().
+  warnings.warn(_BETA_TRANSFORMS_WARNING)
+/data/conda_envs/gaussian_grouping/lib/python3.10/site-packages/torchvision/transforms/v2/__init__.py:54: UserWarning: The torchvision.datapoints and torchvision.transforms.v2 namespaces are still Beta. While we do not expect major breaking changes, some APIs may still change according to user feedback. Please submit any feedback you may have in this issue: https://github.com/pytorch/vision/issues/6753, and you can also check out https://github.com/pytorch/vision/issues/7319 to learn more about the APIs that we suspect might involve future changes. You can silence this warning by calling torchvision.disable_beta_transforms_warning().
+  warnings.warn(_BETA_TRANSFORMS_WARNING)
+Loading trained model at iteration 30000
+Reading camera 1/303Reading camera 2/303Reading camera 3/303Reading camera 4/303Reading camera 5/303Reading camera 6/303Reading camera 7/303Reading camera 8/303Reading camera 9/303Reading camera 10/303Reading camera 11/303Reading camera 12/303Reading camera 13/303Reading camera 14/303Reading camera 15/303Reading camera 16/303Reading camera 17/303Reading camera 18/303Reading camera 19/303Reading camera 20/303Reading camera 21/303Reading camera 22/303Reading camera 23/303Reading camera 24/303Reading camera 25/303Reading camera 26/303Reading camera 27/303Reading camera 28/303Reading camera 29/303Reading camera 30/303Reading camera 31/303Reading camera 32/303Reading camera 33/303Reading camera 34/303Reading camera 35/303Reading camera 36/303Reading camera 37/303Reading camera 38/303Reading camera 39/303Reading camera 40/303Reading camera 41/303Reading camera 42/303Reading camera 43/303Reading camera 44/303Reading camera 45/303Reading camera 46/303Reading camera 47/303Reading camera 48/303Reading camera 49/303Reading camera 50/303Reading camera 51/303Reading camera 52/303Reading camera 53/303Reading camera 54/303Reading camera 55/303Reading camera 56/303Reading camera 57/303Reading camera 58/303Reading camera 59/303Reading camera 60/303Reading camera 61/303Reading camera 62/303Reading camera 63/303Reading camera 64/303Reading camera 65/303Reading camera 66/303Reading camera 67/303Reading camera 68/303Reading camera 69/303Reading camera 70/303Reading camera 71/303Reading camera 72/303Reading camera 73/303Reading camera 74/303Reading camera 75/303Reading camera 76/303Reading camera 77/303Reading camera 78/303Reading camera 79/303Reading camera 80/303Reading camera 81/303Reading camera 82/303Reading camera 83/303Reading camera 84/303Reading camera 85/303Reading camera 86/303Reading camera 87/303Reading camera 88/303Reading camera 89/303Reading camera 90/303Reading camera 91/303Reading camera 92/303Reading camera 93/303Reading camera 94/303Reading camera 95/303Reading camera 96/303Reading camera 97/303Reading camera 98/303Reading camera 99/303Reading camera 100/303Reading camera 101/303Reading camera 102/303Reading camera 103/303Reading camera 104/303Reading camera 105/303Reading camera 106/303Reading camera 107/303Reading camera 108/303Reading camera 109/303Reading camera 110/303Reading camera 111/303Reading camera 112/303Reading camera 113/303Reading camera 114/303Reading camera 115/303Reading camera 116/303Reading camera 117/303Reading camera 118/303Reading camera 119/303Reading camera 120/303Reading camera 121/303Reading camera 122/303Reading camera 123/303Reading camera 124/303Reading camera 125/303Reading camera 126/303Reading camera 127/303Reading camera 128/303Reading camera 129/303Reading camera 130/303Reading camera 131/303Reading camera 132/303Reading camera 133/303Reading camera 134/303Reading camera 135/303Reading camera 136/303Reading camera 137/303Reading camera 138/303Reading camera 139/303Reading camera 140/303Reading camera 141/303Reading camera 142/303Reading camera 143/303Reading camera 144/303Reading camera 145/303Reading camera 146/303Reading camera 147/303Reading camera 148/303Reading camera 149/303Reading camera 150/303Reading camera 151/303Reading camera 152/303Reading camera 153/303Reading camera 154/303Reading camera 155/303Reading camera 156/303Reading camera 157/303Reading camera 158/303Reading camera 159/303Reading camera 160/303Reading camera 161/303Reading camera 162/303Reading camera 163/303Reading camera 164/303Reading camera 165/303Reading camera 166/303Reading camera 167/303Reading camera 168/303Reading camera 169/303Reading camera 170/303Reading camera 171/303Reading camera 172/303Reading camera 173/303Reading camera 174/303Reading camera 175/303Reading camera 176/303Reading camera 177/303Reading camera 178/303Reading camera 179/303Reading camera 180/303Reading camera 181/303Reading camera 182/303Reading camera 183/303Reading camera 184/303Reading camera 185/303Reading camera 186/303Reading camera 187/303Reading camera 188/303Reading camera 189/303Reading camera 190/303Reading camera 191/303Reading camera 192/303Reading camera 193/303Reading camera 194/303Reading camera 195/303Reading camera 196/303Reading camera 197/303Reading camera 198/303Reading camera 199/303Reading camera 200/303Reading camera 201/303Reading camera 202/303Reading camera 203/303Reading camera 204/303Reading camera 205/303Reading camera 206/303Reading camera 207/303Reading camera 208/303Reading camera 209/303Reading camera 210/303Reading camera 211/303Reading camera 212/303Reading camera 213/303Reading camera 214/303Reading camera 215/303Reading camera 216/303Reading camera 217/303Reading camera 218/303Reading camera 219/303Reading camera 220/303Reading camera 221/303Reading camera 222/303Reading camera 223/303Reading camera 224/303Reading camera 225/303Reading camera 226/303Reading camera 227/303Reading camera 228/303Reading camera 229/303Reading camera 230/303Reading camera 231/303Reading camera 232/303Reading camera 233/303Reading camera 234/303Reading camera 235/303Reading camera 236/303Reading camera 237/303Reading camera 238/303Reading camera 239/303Reading camera 240/303Reading camera 241/303Reading camera 242/303Reading camera 243/303Reading camera 244/303Reading camera 245/303Reading camera 246/303Reading camera 247/303Reading camera 248/303Reading camera 249/303Reading camera 250/303Reading camera 251/303Reading camera 252/303Reading camera 253/303Reading camera 254/303Reading camera 255/303Reading camera 256/303Reading camera 257/303Reading camera 258/303Reading camera 259/303Reading camera 260/303Reading camera 261/303Reading camera 262/303Reading camera 263/303Reading camera 264/303Reading camera 265/303Reading camera 266/303Reading camera 267/303Reading camera 268/303Reading camera 269/303Reading camera 270/303Reading camera 271/303Reading camera 272/303Reading camera 273/303Reading camera 274/303Reading camera 275/303Reading camera 276/303Reading camera 277/303Reading camera 278/303Reading camera 279/303Reading camera 280/303Reading camera 281/303Reading camera 282/303Reading camera 283/303Reading camera 284/303Reading camera 285/303Reading camera 286/303Reading camera 287/303Reading camera 288/303Reading camera 289/303Reading camera 290/303Reading camera 291/303Reading camera 292/303Reading camera 293/303Reading camera 294/303Reading camera 295/303Reading camera 296/303Reading camera 297/303Reading camera 298/303Reading camera 299/303Reading camera 300/303Reading camera 301/303Reading camera 302/303Reading camera 303/303
+Training images:      299
+Testing images:      4
+Loading Training Cameras
+Loading Test Cameras
+/data/conda_envs/gaussian_grouping/lib/python3.10/site-packages/torch/nn/modules/conv.py:459: UserWarning: Applied workaround for CuDNN issue, install nvrtc.so (Triggered internally at ../aten/src/ATen/native/cudnn/Conv_v8.cpp:80.)
+  return F.conv2d(input, weight, bias, self.stride,
+isolated: 36398
+view 1/299
+view 2/299
+view 3/299
+view 4/299
+view 5/299
+view 6/299
+view 7/299
+view 8/299
+view 9/299
+view 10/299
+view 11/299
+view 12/299
+view 13/299
+view 14/299
+view 15/299
+view 16/299
+view 17/299
+view 18/299
+view 19/299
+view 20/299
+view 21/299
+view 22/299
+view 23/299
+view 24/299
+view 25/299
+view 26/299
+view 27/299
+view 28/299
+view 29/299
+view 30/299
+view 31/299
+view 32/299
+view 33/299
+view 34/299
+view 35/299
+view 36/299
+view 37/299
+view 38/299
+view 39/299
+view 40/299
+view 41/299
+view 42/299
+view 43/299
+view 44/299
+view 45/299
+view 46/299
+view 47/299
+view 48/299
+view 49/299
+view 50/299
+view 51/299
+view 52/299
+view 53/299
+view 54/299
+view 55/299
+view 56/299
+view 57/299
+view 58/299
+view 59/299
+view 60/299
+view 61/299
+view 62/299
+view 63/299
+view 64/299
+view 65/299
+view 66/299
+view 67/299
+view 68/299
+view 69/299
+view 70/299
+view 71/299
+view 72/299
+view 73/299
+view 74/299
+view 75/299
+view 76/299
+view 77/299
+view 78/299
+view 79/299
+view 80/299
+view 81/299
+view 82/299
+view 83/299
+view 84/299
+view 85/299
+view 86/299
+view 87/299
+view 88/299
+view 89/299
+view 90/299
+view 91/299
+view 92/299
+view 93/299
+view 94/299
+view 95/299
+view 96/299
+view 97/299
+view 98/299
+view 99/299
+view 100/299
+view 101/299
+view 102/299
+view 103/299
+view 104/299
+view 105/299
+view 106/299
+view 107/299
+view 108/299
+view 109/299
+view 110/299
+view 111/299
+view 112/299
+view 113/299
+view 114/299
+view 115/299
+view 116/299
+view 117/299
+view 118/299
+view 119/299
+view 120/299
+view 121/299
+view 122/299
+view 123/299
+view 124/299
+view 125/299
+view 126/299
+view 127/299
+view 128/299
+view 129/299
+view 130/299
+view 131/299
+view 132/299
+view 133/299
+view 134/299
+view 135/299
+view 136/299
+view 137/299
+view 138/299
+view 139/299
+view 140/299
+view 141/299
+view 142/299
+view 143/299
+view 144/299
+view 145/299
+view 146/299
+view 147/299
+view 148/299
+view 149/299
+view 150/299
+view 151/299
+view 152/299
+view 153/299
+view 154/299
+view 155/299
+view 156/299
+view 157/299
+view 158/299
+view 159/299
+view 160/299
+view 161/299
+view 162/299
+view 163/299
+view 164/299
+view 165/299
+view 166/299
+view 167/299
+view 168/299
+view 169/299
+view 170/299
+view 171/299
+view 172/299
+view 173/299
+view 174/299
+view 175/299
+view 176/299
+view 177/299
+view 178/299
+view 179/299
+view 180/299
+view 181/299
+view 182/299
+view 183/299
+view 184/299
+view 185/299
+view 186/299
+view 187/299
+view 188/299
+view 189/299
+view 190/299
+view 191/299
+view 192/299
+view 193/299
+view 194/299
+view 195/299
+view 196/299
+view 197/299
+view 198/299
+view 199/299
+view 200/299
+view 201/299
+view 202/299
+view 203/299
+view 204/299
+view 205/299
+view 206/299
+view 207/299
+view 208/299
+view 209/299
+view 210/299
+view 211/299
+view 212/299
+view 213/299
+view 214/299
+view 215/299
+view 216/299
+view 217/299
+view 218/299
+view 219/299
+view 220/299
+view 221/299
+view 222/299
+view 223/299
+view 224/299
+view 225/299
+view 226/299
+view 227/299
+view 228/299
+view 229/299
+view 230/299
+view 231/299
+view 232/299
+view 233/299
+view 234/299
+view 235/299
+view 236/299
+view 237/299
+view 238/299
+view 239/299
+view 240/299
+view 241/299
+view 242/299
+view 243/299
+view 244/299
+view 245/299
+view 246/299
+view 247/299
+view 248/299
+view 249/299
+view 250/299
+view 251/299
+view 252/299
+view 253/299
+view 254/299
+view 255/299
+view 256/299
+view 257/299
+view 258/299
+view 259/299
+view 260/299
+view 261/299
+view 262/299
+view 263/299
+view 264/299
+view 265/299
+view 266/299
+view 267/299
+view 268/299
+view 269/299
+view 270/299
+view 271/299
+view 272/299
+view 273/299
+view 274/299
+view 275/299
+view 276/299
+view 277/299
+view 278/299
+view 279/299
+view 280/299
+view 281/299
+view 282/299
+view 283/299
+view 284/299
+view 285/299
+view 286/299
+view 287/299
+view 288/299
+view 289/299
+view 290/299
+view 291/299
+view 292/299
+view 293/299
+view 294/299
+view 295/299
+view 296/299
+view 297/299
+view 298/299
+view 299/299
+vote records: 2515591
+segments: 2399372
+components: 2137622
+{
+  "model": "output/lerf/figurines_voteonly",
+  "min_shared": 2,
+  "n_isolated": 36398,
+  "n_segments": 2399372,
+  "n_components": 2137622,
+  "components_with_multiple_deva_labels": 26549,
+  "components_with_multiple_deva_labels_fraction": 0.012419875918193208,
+  "mean_component_size": 1.1224491514402453,
+  "median_winning_share_before": 0.39634146341463417,
+  "median_winning_share_after": 0.4186046511627907,
+  "categories": {
+    "multi_view_consistent": {
+      "count": 1449,
+      "share_before": 0.8888888888888888,
+      "share_after": 0.9,
+      "fraction_now_above_0.5": 1.0,
+      "winner_changed_fraction": 0.0
+    },
+    "inconsistent": {
+      "count": 9074,
+      "share_before": 0.5675675675675675,
+      "share_after": 0.5789473684210527,
+      "fraction_now_above_0.5": 0.9914040114613181,
+      "winner_changed_fraction": 0.0037469693630152083
+    },
+    "diffuse": {
+      "count": 25875,
+      "share_before": 0.3442622950819672,
+      "share_after": 0.3611111111111111,
+      "fraction_now_above_0.5": 0.0768695652173913,
+      "winner_changed_fraction": 0.06492753623188406
+    }
+  }
+}

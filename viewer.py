@@ -36,6 +36,7 @@ if REPO_ROOT not in sys.path:
 from arguments import ModelParams, PipelineParams, get_combined_args  # noqa: E402
 from scene import Scene  # noqa: E402
 from gaussian_renderer import GaussianModel, render, render_mask  # noqa: E402
+from utils.component_prune import PRUNE_MODES, prune_mask_components  # noqa: E402
 
 
 # --------------------------------------------------------------------------- #
@@ -227,6 +228,20 @@ class RealmViewer:
         # user can fly around the object and inspect its true 3D extent.
         self._active_mask3d = None
         self._active_ids = []
+
+        # Benchmark models available for in-viewer comparison.  All share the
+        # same camera set/data root; switching only reloads the Gaussian
+        # point cloud and the 1x1 identity classifier.
+        self.model_path = dataset.model_path
+        self.available_models = [
+            ("orig", "output/lerf/figurines"),
+            ("voteonly", "output/lerf/figurines_voteonly"),
+            ("VS", "output/lerf/figurines_vs"),
+            ("D2", "output/lerf/figurines_d2"),
+            ("DG", "output/lerf/figurines_dg"),
+            ("VSDG", "output/lerf/figurines_vsdg"),
+        ]
+        self.model_label = self._label_for_path(self.model_path)
         # The refined mask produced by the GLSpaG local stage (paper Eq. 8).
         self._last_mask3d = None
         # Whether to drop spatially detached fragments of the 3D mask.
@@ -410,6 +425,92 @@ class RealmViewer:
             )
             print("[viewer] MLLM agent ready")
         return self._reason_model
+
+    # ------------------------------------------------------------------ #
+    # model switching
+    # ------------------------------------------------------------------ #
+    def _label_for_path(self, model_path: str) -> str:
+        """Map a checkpoint directory to the short label shown in the UI."""
+        path = os.path.abspath(model_path)
+        for label, rel in self.available_models:
+            if os.path.abspath(os.path.join(REPO_ROOT, rel)) == path:
+                return label
+        return os.path.basename(path.rstrip("/")) or path
+
+    def switch_model(self, model_path: str):
+        """Hot-swap the Gaussian identity field/classifier for comparison."""
+        # Model labels in the UI are short names; resolve them against the
+        # shared benchmark output root when a full path is not supplied.
+        candidates = [model_path]
+        if not os.path.isabs(model_path):
+            candidates.append(os.path.join(REPO_ROOT, model_path))
+            candidates.append(os.path.join(REPO_ROOT, "output", "lerf", f"figurines_{model_path}"))
+            candidates.append(os.path.join(REPO_ROOT, "output", "lerf",
+                                           f"figurines_{model_path.lower()}"))
+            if model_path == "orig":
+                candidates.append(os.path.join(REPO_ROOT, "output", "lerf", "figurines"))
+        model_path = next((os.path.abspath(c) for c in candidates
+                           if os.path.isfile(os.path.join(c, "cfg_args"))), None)
+        if model_path is None:
+            raise ValueError(f"model not found: {model_path} ({candidates})")
+        if not os.path.isfile(os.path.join(model_path, "cfg_args")):
+            raise ValueError(f"no cfg_args under {model_path}")
+        search_for_iteration = -1
+        pcdir = os.path.join(model_path, "point_cloud")
+        if os.path.isdir(pcdir):
+            iters = [int(n.split("_")[1]) for n in os.listdir(pcdir)
+                     if n.startswith("iteration_") and n.split("_")[1].isdigit()]
+            search_for_iteration = max(iters) if iters else -1
+        if search_for_iteration < 0:
+            raise ValueError(f"no point cloud checkpoints under {model_path}")
+
+        # Keep the current camera pose; Scene() will reload both train/test
+        # cameras from the same data root but the new Gaussian feature field.
+        # Scene reads model_path from args, so use a shallow copy rather than
+        # mutating the shared dataset namespace in place.
+        from copy import copy
+        import gc
+        prev_view = self.current_view_idx
+        old_scene, old_gaussians, old_classifier = (
+            self.scene, self.gaussians, self.classifier)
+        # Free the old model first: both models would otherwise be resident at
+        # once, which OOMs on a nearly full GPU (figurines is ~5 GiB each).
+        # ``self.views`` also pins every camera (its image tensor lives on the
+        # GPU), so drop that reference too and rebuild it after the swap.
+        self.scene = self.gaussians = self.classifier = None
+        self.views = []
+        del old_scene, old_gaussians, old_classifier
+        gc.collect()
+        torch.cuda.empty_cache()
+        model_args = copy(self.dataset)
+        model_args.model_path = model_path
+        try:
+            gaussians = GaussianModel(self.dataset.sh_degree)
+            scene = Scene(model_args, gaussians,
+                          load_iteration=search_for_iteration,
+                          shuffle=False)
+            classifier = torch.nn.Conv2d(
+                gaussians.num_objects, self.dataset.num_classes, kernel_size=1).cuda()
+            classifier.load_state_dict(torch.load(
+                os.path.join(model_path, "point_cloud",
+                             f"iteration_{search_for_iteration}", "classifier.pth"),
+                map_location="cuda"))
+            classifier.eval()
+        except Exception:
+            torch.cuda.empty_cache()
+            raise
+
+        self.scene = scene
+        self.gaussians = gaussians
+        self.classifier = classifier
+        # Cameras are dataset-level, so rebuild the same view list as __init__.
+        self.views = self.scene.getTrainCameras() + self.scene.getTestCameras()
+        self.model_path = model_path
+        self.model_label = self._label_for_path(model_path)
+        self.clear_active_mask()
+        self.current_view_idx = min(prev_view, len(self.views) - 1)
+        return {"model": self.model_label, "model_path": model_path,
+                "iteration": search_for_iteration, "view_idx": self.current_view_idx}
 
     # ------------------------------------------------------------------ #
     # rendering
@@ -1154,18 +1255,9 @@ class RealmViewer:
             return float((img_feat @ txt_feat.T).item())
 
     # ------------------------------------------------------------------ #
-    # 3D mask clean-up
+    # 3D mask clean-up (shared implementation in utils/component_prune.py)
     # ------------------------------------------------------------------ #
-    # Fragment-cleanup methods selectable in the UI (``self.prune_mode``):
-    #   "off"      – return the mask unchanged
-    #   "scale"    – ① connect when the centre distance is within the two
-    #                Gaussians' own extents (2·max-scale each), not just
-    #                inside the fixed radius
-    #   "adaptive" – ② radius set from the mask's own kNN distances, so
-    #                sparse-but-real parts are not split for being sparse
-    #   "bridge"   – ③ keep the fixed radius, but merge back components that
-    #                are only separated by 1–2 non-mask "bridge" Gaussians
-    PRUNE_MODES = ("off", "scale", "adaptive", "bridge")
+    PRUNE_MODES = PRUNE_MODES
 
     def set_prune_mode(self, mode) -> str:
         """Validate and store the fragment-cleanup method; returns it."""
@@ -1182,157 +1274,11 @@ class RealmViewer:
 
     def prune_mask_components(self, mask: torch.Tensor, radius: float = 0.03,
                               keep_ratio: float = 0.02, method: str = None) -> torch.Tensor:
-        """Drop spatially detached fragments of a 3D mask.
-
-        The per-Gaussian instance feature field (paper Eq. 6) is a *per-point
-        classification*, so an object can end up with a few detached
-        "sprinkles" far away from its body -- the classifier assigned them to
-        the same instance id, but they are spatially isolated (measured on
-        figurines/id 47: 117 Gaussians beyond the 98th percentile radius, and
-        the mask's spatial extent was 4.64 units vs. 0.53 for the body).
-
-        All methods below only differ in how *connectivity* between masked
-        Gaussians is decided; afterwards a component is kept when it is not
-        smaller than ``keep_ratio`` of the largest component (the "bridge"
-        method additionally rescues components joined to the largest one
-        through at most two non-mask bridge Gaussians):
-
-        * ``scale``    – centres closer than the sum of the two Gaussians'
-          own extents (``2 * max(scaling)`` each, i.e. roughly their
-          2-sigma ellipsoid reach), with the fixed radius as a floor.
-          Large Gaussians at an object's edge are no longer orphaned just
-          because their *centres* are far apart.
-        * ``adaptive`` – radius derived from the mask itself:
-          ``2 * median(distance to the 5th nearest masked neighbour)``,
-          clamped to ``[0.5, 6] * radius``.  Sparse regions of a real
-          object get a larger radius; dense sprinkles get a smaller one.
-        * ``bridge``   – fixed radius, but a component separated from the
-          largest one by only 1–2 non-mask Gaussians (e.g. a few points
-          the classifier assigned elsewhere, breaking the surface) is
-          merged back instead of deleted.
-
-        This is a *post-processing* step on top of Eq. 6 / Eq. 8; it does not
-        change the paper's method, it only removes spatial outliers.
-        ``method=None`` uses ``self.prune_mode`` (the UI selector).
-        """
-        from scipy.spatial import cKDTree
-
+        """Delegate mask cleanup to the shared component-pruning module."""
         method = self.set_prune_mode(method) if method is not None else self.prune_mode
-        if method == "off":
-            return mask
-
-        m = mask.detach().cpu().numpy() > 0.5
-        idx = np.nonzero(m)[0]
-        if len(idx) < 2:
-            return mask
-
-        xyz = self.gaussians.get_xyz.detach().cpu().numpy()
-        pts = xyz[idx]
-        n = len(pts)
-        tree = cKDTree(pts)
-
-        def find(x, parent):
-            while parent[x] != x:
-                parent[x] = parent[parent[x]]
-                x = parent[x]
-            return x
-
-        def components_from_pairs(pairs):
-            parent = np.arange(n)
-
-            def _find(x):
-                return find(x, parent)
-
-            for a, b in pairs:
-                ra, rb = _find(int(a)), _find(int(b))
-                if ra != rb:
-                    parent[ra] = rb
-            roots = np.array([_find(i) for i in range(n)])
-            _, labels = np.unique(roots, return_inverse=True)
-            return labels, np.bincount(labels)
-
-        rescued = np.zeros(n, dtype=bool)  # bridge method only
-
-        if method == "scale":
-            # Each Gaussian reaches ~2 sigma along its longest axis.
-            try:
-                scales = self.gaussians.get_scaling.detach().cpu().numpy()[idx]
-                eff_r = 2.0 * scales.max(axis=1)
-            except Exception:
-                eff_r = np.full(n, radius)
-            k = int(min(16, n - 1))
-            dists, nbrs = tree.query(pts, k=k + 1)
-            pairs = []
-            for i in range(n):
-                for d, j in zip(np.atleast_1d(dists[i])[1:], np.atleast_1d(nbrs[i])[1:]):
-                    thr = max(radius, eff_r[i] + eff_r[j])
-                    if d <= thr:
-                        pairs.append((i, int(j)))
-            labels, sizes = components_from_pairs(pairs)
-        elif method == "adaptive":
-            kk = int(min(6, n))
-            dists, _ = tree.query(pts, k=kk)
-            d_k = np.atleast_2d(dists)[:, -1] if kk > 1 else np.full(n, radius)
-            r_eff = float(np.clip(2.0 * np.median(d_k), 0.5 * radius, 6.0 * radius))
-            labels, sizes = components_from_pairs(
-                tree.query_pairs(r_eff, output_type="ndarray"))
-        elif method == "bridge":
-            labels, sizes = components_from_pairs(
-                tree.query_pairs(radius, output_type="ndarray"))
-            largest = int(sizes.max())
-            main_label = int(sizes.argmax())
-            # Candidate bridge points: non-mask Gaussians adjacent (within
-            # `radius`) to some masked Gaussian.
-            all_tree = cKDTree(xyz)
-            neigh_lists = all_tree.query_ball_point(pts, r=radius)
-            is_masked = np.zeros(len(xyz), dtype=bool)
-            is_masked[idx] = True
-            _cand = [np.asarray(v, dtype=int) for v in neigh_lists if len(v)]
-            bridge_idx = (np.unique(np.concatenate(_cand)) if _cand
-                          else np.empty(0, dtype=int))
-            bridge_idx = bridge_idx[~is_masked[bridge_idx]] if bridge_idx.size else bridge_idx
-            if bridge_idx.size:
-                # Local graph over masked points + bridge candidates.
-                local_pts = np.concatenate([pts, xyz[bridge_idx]], axis=0)
-                local_tree = cKDTree(local_pts)
-                lpairs = local_tree.query_pairs(radius, output_type="ndarray")
-                adj = [[] for _ in range(len(local_pts))]
-                for a, b in lpairs:
-                    adj[int(a)].append(int(b))
-                    adj[int(b)].append(int(a))
-                # BFS from the largest masked component; a path may pass
-                # through at most 2 consecutive bridge nodes before it
-                # must reach masked points again (streak resets there).
-                from collections import deque
-                reached_masked = set(np.nonzero(labels == main_label)[0].tolist())
-                dq = deque((int(v), 0) for v in reached_masked)
-                seen = {(int(v), 0) for v in reached_masked}
-                while dq:
-                    node, streak = dq.popleft()
-                    for nb in adj[node]:
-                        if nb < n:  # masked neighbour: streak resets
-                            reached_masked.add(nb)
-                            state = (nb, 0)
-                        else:
-                            if streak + 1 > 2:
-                                continue
-                            state = (nb, streak + 1)
-                        if state not in seen:
-                            seen.add(state)
-                            dq.append(state)
-                rescued[list(reached_masked)] = True
-
-        largest = int(sizes.max())
-        # Keep the dominant component and anything comparable in size to it.
-        min_size = max(1, int(round(keep_ratio * largest)))
-        keep_labels = np.nonzero(sizes >= min_size)[0]
-        keep = np.isin(labels, keep_labels) | rescued
-
-        out = mask.detach().clone()
-        drop = idx[~keep]
-        if len(drop):
-            out[torch.from_numpy(drop).to(out.device)] = 0.0
-        return out
+        return prune_mask_components(mask, self.gaussians.get_xyz,
+                                     self.gaussians.get_scaling, radius,
+                                     keep_ratio, method)
 
     # ------------------------------------------------------------------ #
     # GLSpaG: Global-to-Local Spatial Grounding (paper Sec. 3.3 / 3.4)
@@ -1907,6 +1853,10 @@ def build_app(viewer: RealmViewer):
             view, out, pred_obj = viewer.render_view(viewer.current_view_idx)
         rgb = tensor_to_pil(out["render"])
         return jsonify({
+            "model": viewer.model_label,
+            "model_path": viewer.model_path,
+            "models": [{"name": label, "path": path}
+                       for label, path in viewer.available_models],
             "n_views": len(viewer.views),
             "n_train": len(viewer.scene.getTrainCameras()),
             "n_test": len(viewer.scene.getTestCameras()),
@@ -2141,6 +2091,29 @@ def build_app(viewer: RealmViewer):
         viewer.current_view_idx = idx
         return jsonify({"view_idx": idx})
 
+    @app.route("/api/set_model", methods=["POST"])
+    def set_model():
+        """Switch the loaded Gaussian identity field without restarting."""
+        data = request.get_json(force=True) or {}
+        model = str(data.get("model") or "")
+        if not model:
+            return jsonify({"error": "model is required"}), 400
+        try:
+            prev_path = viewer.model_path
+            with lock:
+                info = viewer.switch_model(model)
+                view, out, _ = viewer.render_view(viewer.current_view_idx)
+            return jsonify({**info, "rgb": to_png_bytes(tensor_to_pil(out["render"]))})
+        except Exception as exc:
+            # A failed swap leaves no model loaded; restore the previous one so
+            # the viewer stays usable and the dropdown keeps showing the truth.
+            try:
+                with lock:
+                    viewer.switch_model(prev_path)
+            except Exception:
+                pass
+            return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
+
     return app
 
 
@@ -2352,7 +2325,18 @@ INDEX_HTML = r"""<!DOCTYPE html>
         <div class="viewpicker">
           <label for="view_idx">视角编号</label>
           <input id="view_idx" type="number" value="0" min="0">
-    </div>
+        </div>
+        <div class="viewpicker">
+          <label for="model_select">对比模型</label>
+          <select id="model_select">
+            <option value="orig">orig</option>
+            <option value="voteonly">voteonly</option>
+            <option value="VS">VS</option>
+            <option value="D2">D2</option>
+            <option value="DG">DG</option>
+            <option value="VSDG">VSDG</option>
+          </select>
+        </div>
       </div>
     </div>
 
@@ -2541,6 +2525,15 @@ syncAsideHeight();
 
 async function refresh() {
   const r = await fetch('/api/state').then(x => x.json());
+  if (r.models && r.models.length) {
+    const sel = $('model_select');
+    sel.innerHTML = r.models.map(m =>
+      `<option value="${m.path}" data-name="${m.name}">${m.name}</option>`).join('');
+    const current = r.models.find(m => m.name === r.model
+      || m.path === r.model_path
+      || r.model_path && m.path.endsWith('/' + r.model));
+    if (current) sel.value = current.path;
+  }
   $('img_feat').src = r.feature;
   // 选中物体面板常态化显示：没有选中物体时就是普通渲染图（无红色高亮）。
   $('img_overlay').src = r.overlay || r.rgb;
@@ -2568,6 +2561,21 @@ async function refresh() {
  * 实例 id 图按 id 取出来做红色混合。
  */
 let highlightedIds = [];
+
+function setObjBadge(j) {
+  const b = $('objbadge');
+  if (!b) return;
+  if (!j || !j.n_gaussians) {
+    b.classList.remove('on');
+    b.textContent = '选择一个物体后可查看';
+    return;
+  }
+  const n = Number(j.n_gaussians) || 0;
+  const r = Number(j.radius);
+  b.classList.add('on');
+  b.textContent = `已渲染 ${n.toLocaleString()} 个高斯` +
+    (isFinite(r) && r > 0 ? ` · 半径 ${r.toFixed(3)}` : '');
+}
 
 function clearHighlight() {
   highlightedIds = [];
@@ -3129,6 +3137,29 @@ $('view_idx').addEventListener('change', async () => {
   await refresh();
   orbitThrottled(480, 90);
   objOrbitThrottled(480, 88);
+});
+
+/* --- 切换对比模型 -> 热加载对应身份场/分类器 --- */
+let modelSwitchBusy = false;
+$('model_select').addEventListener('change', async () => {
+  if (modelSwitchBusy) return;
+  modelSwitchBusy = true;
+  const opt = $('model_select').selectedOptions[0];
+  const label = opt ? (opt.dataset.name || opt.value) : '';
+  setStatus(`正在加载 <b>${label}</b> 身份场…`);
+  try {
+    const r = await fetch('/api/set_model', { method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ model: $('model_select').value }) }).then(x => x.json());
+    if (r.error) throw new Error(r.error);
+    clearHighlight();
+    await refresh();
+    orbitThrottled(480, 90);
+    setStatus(`已切换到 <b>${r.model}</b>（iteration ${r.iteration}）`);
+  } catch (e) {
+    setStatus(`<span class="warn">模型切换失败：${e.message}</span>`);
+    await refresh();  // 失败时重新同步下拉框到实际加载的模型
+  } finally { modelSwitchBusy = false; }
 });
 
 /* 首屏渲染一次轨道视角，避免出现空白占位图 */

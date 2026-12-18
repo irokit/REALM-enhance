@@ -1,0 +1,13 @@
+[supervisor] started Wed Dec 16 08:53:54 AM CST 2026
+[supervisor] started v2 Wed Dec 16 08:56:23 AM CST 2026
+[supervisor] started v2 Wed Dec 16 09:02:42 AM CST 2026
+[supervisor] voteonly done Wed Dec 16 09:02:42 AM CST 2026
+[supervisor] started v2 Wed Dec 16 09:03:05 AM CST 2026
+[supervisor] D postprocess done Wed Dec 16 09:05:59 AM CST 2026
+[supervisor] D eval done Wed Dec 16 09:09:09 AM CST 2026
+[supervisor] starting dg on GPU0 Wed Dec 16 09:09:09 AM CST 2026
+[supervisor] dg done Wed Dec 16 09:55:18 AM CST 2026
+[supervisor] starting vsdg on GPU0 Wed Dec 16 09:55:18 AM CST 2026
+[supervisor] vsdg done Wed Dec 16 10:40:42 AM CST 2026
+[supervisor] all E trainings done; evaluating E Wed Dec 16 10:40:42 AM CST 2026
+[supervisor] finished Wed Dec 16 10:43:03 AM CST 2026

@@ -6,6 +6,7 @@
 # Modified from codes in Gaussian-Splatting 
 # GRAPHDECO research group, https://team.inria.fr/graphdeco
 
+import numpy as np
 import torch
 import torch.nn.functional as F
 from torch.autograd import Variable
@@ -115,5 +116,58 @@ def loss_cls_3d(features, predictions, k=5, lambda_val=2.0, max_points=200000, s
     return lambda_val * normalized_loss
 
 
+def distance_consistency_loss(prob, xyz, labels, conf, k=8,
+                              lambda_val=0.5, max_radius=0.1,
+                              sample_size=4096, gated=False):
+    """Local KL consistency on the 3D identity field.
 
+    ``xyz`` and ``labels`` must be detached: the geometry and the vote
+    reference do not receive gradients.  Edges are capped by ``max_radius``;
+    for ``gated=True``, confident votes of different classes suppress the
+    edge, protecting instance boundaries.  For ``gated=False`` the loss
+    uses pure distance weights (D1/D2/D3).
+    """
+    from scipy.spatial import cKDTree
 
+    n = prob.shape[0]
+    if n < 2:
+        return prob.sum() * 0.0
+    xyz_np = xyz.detach().cpu().numpy()
+    tree = cKDTree(xyz_np)
+    kk = min(int(k), n)
+    sample = torch.randperm(n, device=prob.device)[:min(int(sample_size), n)]
+    ds, nbrs = tree.query(xyz_np, k=kk)
+    ds = np.atleast_2d(ds)
+    nbrs = np.atleast_2d(nbrs)
+    if ds.shape[1] > 1:
+        ds = ds[:, 1:]
+        nbrs = nbrs[:, 1:]
+    sample_np = sample.cpu().numpy()
+    d = ds[sample_np]
+    nbr = nbrs[sample_np]
+    valid = d <= max_radius
+    if not bool(valid.any()):
+        return prob.sum() * 0.0
+
+    src = prob[sample]
+    i_idx = torch.as_tensor(np.broadcast_to(sample_np[:, None], nbr.shape).copy(), device=prob.device).flatten()
+    j_idx = torch.as_tensor(nbr, device=prob.device).flatten()
+    w = torch.as_tensor(np.where(valid, np.exp(-(d ** 2) / (2 * (max_radius / 3.0) ** 2)), 0.0),
+                        dtype=torch.float32, device=prob.device).flatten()
+    if gated and labels is not None:
+        vl = labels.detach()
+        vc = conf.detach() if conf is not None else torch.zeros_like(vl, dtype=torch.float32)
+        lc = vl[i_idx]
+        ln = vl[j_idx]
+        both_valid = (lc >= 0) & (ln >= 0)
+        conflict = both_valid & (lc != ln) & (vc[i_idx] >= 0.8) & (vc[ln] >= 0.8)
+        w = torch.where(conflict, torch.zeros_like(w), w)
+        one_valid = (lc >= 0) ^ (ln >= 0)
+        w = torch.where(one_valid, w * 2.0, w)
+
+    p_src = src[:, None, :].expand(-1, nbr.shape[1], -1).reshape(-1, prob.shape[1])
+    p_dst = prob[j_idx]
+    kl = (p_src * (torch.log(p_src + 1e-10) - torch.log(p_dst + 1e-10))).sum(dim=1)
+    denom = w.sum().clamp(min=1e-6)
+    loss = (w * kl).sum() / denom
+    return lambda_val * loss / max(prob.shape[1], 1)

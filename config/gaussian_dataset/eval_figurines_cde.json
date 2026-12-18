@@ -1,0 +1,17 @@
+{
+    "models": {
+        "orig": "output/lerf/figurines",
+        "voteonly": "output/lerf/figurines_voteonly",
+        "orig_scale": "output/postprocess/figurines_orig/scale",
+        "orig_adaptive": "output/postprocess/figurines_orig/adaptive",
+        "orig_bridge": "output/postprocess/figurines_orig/bridge",
+        "voteonly_scale": "output/postprocess/figurines_voteonly/scale",
+        "voteonly_adaptive": "output/postprocess/figurines_voteonly/adaptive",
+        "voteonly_bridge": "output/postprocess/figurines_voteonly/bridge",
+        "VS": "output/lerf/figurines_vs",
+        "D2": "output/lerf/figurines_d2",
+        "DG": "output/lerf/figurines_dg",
+        "VSDG": "output/lerf/figurines_vsdg"
+    },
+    "output": "logs/3scene/scores_figurines_cde.json"
+}

@@ -1,4 +1,4 @@
-"""Per-Gaussian vote labels (P0 for REALM training).
+"""Per-Gaussian vote labels for REALM training.
 
 Idea (borrowed from SAGS's multi-view voting): project every Gaussian centre
 into the training cameras, sample the DEVA instance id at that pixel, and let
@@ -20,7 +20,6 @@ label in every view that sees through it, which is exactly the "unrelated
 Gaussian gets selected" failure this supervision is meant to fix.
 """
 import torch
-import torch.nn.functional as F
 
 from utils.graphics_utils import geom_transform_points
 
@@ -109,57 +108,46 @@ def compute_vote_labels(xyz, cams, num_classes, vote_threshold=0.5,
     return labels, conf, total
 
 
-def boundary_ignore_mask(label_image, radius):
-    """Boolean HxW mask of pixels within ``radius`` of a label boundary."""
-    if radius <= 0:
-        return torch.zeros_like(label_image, dtype=torch.bool)
-    lab = label_image.long()
-    edge = torch.zeros(lab.shape, dtype=torch.bool, device=lab.device)
-    if lab.shape[1] > 1:
-        edge[:, :-1] |= lab[:, :-1] != lab[:, 1:]
-        edge[:, 1:] |= lab[:, :-1] != lab[:, 1:]
-    if lab.shape[0] > 1:
-        edge[:-1, :] |= lab[:-1, :] != lab[1:, :]
-        edge[1:, :] |= lab[:-1, :] != lab[1:, :]
-    k = 2 * int(radius) + 1
-    dilated = F.max_pool2d(edge.float().unsqueeze(0).unsqueeze(0), k, stride=1,
-                           padding=int(radius))
-    return dilated[0, 0] > 0
+def smooth_vote_labels(labels, conf, xyz, k=8, alpha=0.5, radius=0.1):
+    """Propagate high-confidence votes to nearby unlabelled Gaussians.
 
-
-def vote_feature_init(labels, conf, num_objects, num_classes, device,
-                      seed=0, smooth=0.15):
-    """Initialise identity features from (possibly soft) vote labels.
-
-    Every class gets a fixed random prototype in the ``num_objects``-dim
-    feature space; a Gaussian's feature is the confidence-weighted blend of
-    its winning prototype with the mean prototype (uncertain points stay
-    near the centre instead of being confidently wrong).  Returns an
-    ``(N, 1, num_objects)`` tensor matching ``_objects_dc``.
+    VS (distance-aware smoothing): only vote *labels* are smoothed, before
+    training.  High-confidence original votes are left untouched; nearby
+    points with a confident vote cast a distance-weighted vote for their
+    label.  A smoothed point must collect at least ``min_votes`` effective
+    votes (three neighbours) and win by ``0.5`` to receive a hard label.
     """
-    g = torch.Generator(device="cpu").manual_seed(seed)
-    proto = torch.randn(num_classes, num_objects, generator=g)
-    # Norm 2.0 keeps logits in a sane range for the randomly initialised
-    # 1x1 classifier (per-channel std ~0.5, cf. RGB2SH(uniform) ~1.0).
-    proto = F.normalize(proto, dim=1) * 2.0
-    proto = proto.to(device)
-    mean_proto = proto.mean(dim=0, keepdim=True)  # (1, D)
-    lab = labels.to(device)
-    w = (conf.to(device).clamp(0, 1) * (lab >= 0).float()).unsqueeze(1)  # (N,1)
-    safe = lab.clamp(0, num_classes - 1)
-    feat = w * proto[safe] + (1 - w) * mean_proto
-    feat = feat + smooth * torch.randn(feat.shape, device=device) * 0.1
-    # ``_objects_dc`` is stored as (N, 1, num_objects): one SH coefficient
-    # per identity channel (see create_from_pcd / load_ply).
-    return feat.unsqueeze(1).contiguous()
-
-
-def class_weights_from_labels(labels, num_classes, device, clip=(0.2, 5.0)):
-    valid = labels[labels >= 0]
-    if valid.numel() == 0:
-        return None
-    counts = torch.bincount(valid.long(), minlength=num_classes).float().to(device)
-    counts = counts.clamp(min=1)
-    w = 1.0 / torch.sqrt(counts)
-    w = w / w.mean()
-    return w.clamp(*clip)
+    if labels is None or not bool((labels < 0).any()):
+        return labels, conf
+    from scipy.spatial import cKDTree
+    xyz_np = xyz.detach().cpu().numpy()
+    lab_np = labels.detach().cpu().numpy()
+    conf_np = conf.detach().cpu().numpy()
+    valid = lab_np >= 0
+    all_tree = cKDTree(xyz_np)
+    kk = min(int(k), len(xyz_np))
+    ds, nbrs = all_tree.query(xyz_np, k=kk)
+    if kk == 1:
+        return labels, conf
+    ds = np.atleast_2d(ds)[:, 1:]
+    nbrs = np.atleast_2d(nbrs)[:, 1:]
+    sigma = np.median(ds, axis=1, keepdims=True)
+    sigma = np.clip(sigma, 1e-6, radius)
+    w = np.exp(-(ds ** 2) / (2 * sigma ** 2))
+    out = lab_np.copy()
+    out_conf = conf_np.copy()
+    max_class = int(max(lab_np.max(), 0))
+    for i in np.nonzero(~valid)[0].tolist():
+        near = nbrs[i][ds[i] <= radius]
+        near_w = w[i][ds[i] <= radius]
+        near = near[valid[near]]
+        near_w = near_w[valid[nbrs[i][ds[i] <= radius]]]
+        if near.size < 3:
+            continue
+        counts = np.bincount(near, weights=near_w, minlength=max_class + 1)
+        argmax = int(counts.argmax())
+        share = counts[argmax] / float(max(counts.sum(), 1e-9))
+        if share >= 0.5:
+            out[i] = argmax
+            out_conf[i] = float(alpha) * share
+    return torch.as_tensor(out, device=labels.device, dtype=labels.dtype), torch.as_tensor(out_conf, device=conf.device, dtype=conf.dtype)

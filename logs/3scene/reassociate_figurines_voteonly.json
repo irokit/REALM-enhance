@@ -1,0 +1,35 @@
+{
+  "model": "output/lerf/figurines_voteonly",
+  "min_shared": 1,
+  "n_isolated": 36398,
+  "n_segments": 2399372,
+  "n_components": 23986,
+  "components_with_multiple_deva_labels": 23507,
+  "components_with_multiple_deva_labels_fraction": 0.9800300175102143,
+  "mean_component_size": 100.03218544150755,
+  "median_winning_share_before": 0.39634146341463417,
+  "median_winning_share_after": 1.0,
+  "categories": {
+    "multi_view_consistent": {
+      "count": 1449,
+      "share_before": 0.8888888888888888,
+      "share_after": 1.0,
+      "fraction_now_above_0.5": 1.0,
+      "winner_changed_fraction": 0.008281573498964804
+    },
+    "inconsistent": {
+      "count": 9074,
+      "share_before": 0.5675675675675675,
+      "share_after": 1.0,
+      "fraction_now_above_0.5": 1.0,
+      "winner_changed_fraction": 0.06931893321578135
+    },
+    "diffuse": {
+      "count": 25875,
+      "share_before": 0.3442622950819672,
+      "share_after": 1.0,
+      "fraction_now_above_0.5": 0.9948212560386474,
+      "winner_changed_fraction": 0.12104347826086957
+    }
+  }
+}

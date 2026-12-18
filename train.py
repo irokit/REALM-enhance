@@ -9,9 +9,9 @@
 import os
 import torch
 from random import randint
-from utils.loss_utils import l1_loss, ssim, loss_cls_3d
+from utils.loss_utils import l1_loss, ssim, loss_cls_3d, distance_consistency_loss
 import torch.nn.functional as F
-from utils.vote_labels import compute_vote_labels
+from utils.vote_labels import compute_vote_labels, smooth_vote_labels
 import sys
 from scene import Scene, GaussianModel
 from utils.general_utils import safe_state
@@ -53,6 +53,11 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
                 num_classes,
                 vote_threshold=getattr(opt, "vote_threshold", 0.5),
                 min_votes=getattr(opt, "vote_min_votes", 3))
+            if getattr(opt, "vote_smooth", False):
+                vlabels, vconf = smooth_vote_labels(
+                    vlabels, vconf, gaussians.get_xyz.detach(),
+                    k=getattr(opt, "vote_smooth_k", 8),
+                    alpha=getattr(opt, "vote_smooth_alpha", 0.5))
             gaussians.vote_labels = vlabels
             gaussians.vote_conf = vconf
             n_valid = int((vlabels >= 0).sum())
@@ -148,6 +153,19 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
             loss = (1.0 - opt.lambda_dssim) * Ll1 + opt.lambda_dssim * (1.0 - ssim(image, gt_image)) + loss_obj
         if loss_vote is not None:
             loss = loss + loss_vote
+
+        loss_dist = None
+        if (getattr(opt, "lambda_dist", 0.0) > 0
+                and getattr(gaussians, "vote_labels", None) is not None
+                and gaussians.vote_labels.shape[0] == gaussians._objects_dc.shape[0]):
+            _logits3d = classifier(gaussians._objects_dc.permute(2, 0, 1))[:, :, 0]
+            _prob3d = torch.softmax(_logits3d.detach(), dim=0).squeeze().permute(1, 0)
+            loss_dist = distance_consistency_loss(
+                _prob3d, gaussians.get_xyz.detach(), gaussians.vote_labels,
+                gaussians.vote_conf, k=getattr(opt, "dist_k", 8),
+                lambda_val=float(opt.lambda_dist),
+                gated=getattr(opt, "dist_mode", "plain") == "gated")
+            loss = loss + loss_dist
 
         loss.backward()
         iter_end.record()
@@ -289,6 +307,12 @@ if __name__ == "__main__":
     args.lambda_vote = config.get("lambda_vote", 1.0)
     args.vote_threshold = config.get("vote_threshold", 0.5)
     args.vote_min_votes = config.get("vote_min_votes", 3)
+    args.vote_smooth = config.get("vote_smooth", False)
+    args.vote_smooth_k = config.get("vote_smooth_k", 8)
+    args.vote_smooth_alpha = config.get("vote_smooth_alpha", 0.5)
+    args.lambda_dist = config.get("lambda_dist", 0.0)
+    args.dist_k = config.get("dist_k", 8)
+    args.dist_mode = config.get("dist_mode", "plain")
     
     print("Optimizing " + args.model_path)
 

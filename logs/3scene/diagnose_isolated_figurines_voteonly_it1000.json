@@ -1,0 +1,98 @@
+{
+  "model": "output/lerf/figurines_voteonly",
+  "iteration": 1000,
+  "n_gaussians": 80837,
+  "n_isolated": 11794,
+  "n_control": 59275,
+  "isolated_fraction": 0.1659513993442992,
+  "categories": {
+    "multi_view_consistent": {
+      "count": 147,
+      "fraction_of_isolated": 0.012463964727827709,
+      "median_visible_views": 8.0,
+      "median_label_votes": 8.0,
+      "median_winning_share": 0.9090909361839294,
+      "background_vote_share": 0.0,
+      "background_is_winner_fraction": 0.1292517006802721,
+      "median_alpha_mass_per_view": 267.2756148323349,
+      "median_max_scale": 0.2047010213136673,
+      "median_opacity": 0.509433388710022,
+      "distance_to_body": {
+        "0.5": 0.32018452882766724,
+        "0.9": 12.175681114196777
+      },
+      "far_from_body_fraction": 0.795918345451355,
+      "top_instances": {
+        "186": 31,
+        "243": 27,
+        "116": 13,
+        "113": 9,
+        "224": 8,
+        "163": 7,
+        "47": 5
+      }
+    },
+    "inconsistent": {
+      "count": 1961,
+      "fraction_of_isolated": 0.16627098524673564,
+      "median_visible_views": 167.0,
+      "median_label_votes": 167.0,
+      "median_winning_share": 0.5384615659713745,
+      "background_vote_share": 0.03932584449648857,
+      "background_is_winner_fraction": 0.08057113717491075,
+      "median_alpha_mass_per_view": 19.353964485713384,
+      "median_max_scale": 0.04689541459083557,
+      "median_opacity": 0.09538056701421738,
+      "distance_to_body": {
+        "0.5": 0.049914710223674774,
+        "0.9": 0.49702563881874084
+      },
+      "far_from_body_fraction": 0.4278429448604584,
+      "top_instances": {
+        "32": 767,
+        "122": 218,
+        "1": 94,
+        "40": 91,
+        "243": 80,
+        "15": 76,
+        "57": 70
+      }
+    },
+    "diffuse": {
+      "count": 9686,
+      "fraction_of_isolated": 0.8212650500254367,
+      "median_visible_views": 70.0,
+      "median_label_votes": 70.0,
+      "median_winning_share": 0.3558802008628845,
+      "background_vote_share": 0.06976744532585144,
+      "background_is_winner_fraction": 0.19750154862688415,
+      "median_alpha_mass_per_view": 16.309395227353953,
+      "median_max_scale": 0.0916433185338974,
+      "median_opacity": 0.08069933950901031,
+      "distance_to_body": {
+        "0.5": 0.21565565466880798,
+        "0.9": 2.1941661834716797
+      },
+      "far_from_body_fraction": 0.8161263465881348,
+      "top_instances": {
+        "32": 3023,
+        "243": 614,
+        "15": 486,
+        "45": 435,
+        "22": 370,
+        "2": 279,
+        "29": 225
+      }
+    }
+  },
+  "notes": {
+    "alpha_mass": "opacity * 2*pi*sqrt(det(Sigma_2D)) summed over views",
+    "distance": "3D NN distance to confident body points of the voted class",
+    "body_reference": "pred==class & conf>=body_conf & not isolated"
+  },
+  "scale_anomaly": {
+    "median_all_isolated": 0.08292192220687866,
+    "p99_all_isolated": 7.583565759658801,
+    "fraction_above_p99": 0.01000508733254197
+  }
+}

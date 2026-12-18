@@ -1,0 +1,122 @@
+{
+  "model": "output/lerf/figurines_voteonly",
+  "iteration": 30000,
+  "n_gaussians": 495161,
+  "n_isolated": 36398,
+  "n_control": 290773,
+  "isolated_fraction": 0.11125069153439639,
+  "categories": {
+    "multi_view_consistent": {
+      "count": 1449,
+      "fraction_of_isolated": 0.03980987966371779,
+      "median_visible_views": 8.0,
+      "median_label_votes": 8.0,
+      "median_winning_share": 0.8888888955116272,
+      "background_vote_share": 0.10000000149011612,
+      "background_is_winner_fraction": 0.2912353347135956,
+      "median_vote_margin": 0.800000011920929,
+      "median_px_to_mask_boundary": 92.95220184326172,
+      "fraction_votes_within_2px_of_boundary": 0.04832691844729633,
+      "winning_instance_equals_prediction": 0.19461697722567287,
+      "median_alpha_mass_per_view": 19.23993588528256,
+      "median_max_scale": 0.07757224142551422,
+      "median_opacity": 0.5088781118392944,
+      "distance_to_body": {
+        "0.5": 0.11572260409593582,
+        "0.9": 0.6434897780418396
+      },
+      "far_from_body_fraction": 0.6749482154846191,
+      "top_instances": {
+        "186": 264,
+        "243": 159,
+        "116": 132,
+        "163": 121,
+        "113": 99,
+        "42": 51,
+        "224": 49
+      }
+    },
+    "inconsistent": {
+      "count": 9074,
+      "fraction_of_isolated": 0.24929941205560746,
+      "median_visible_views": 53.0,
+      "median_label_votes": 53.0,
+      "median_winning_share": 0.5675675868988037,
+      "background_vote_share": 0.0784313753247261,
+      "background_is_winner_fraction": 0.3109984571302623,
+      "median_vote_margin": 0.38461539149284363,
+      "median_px_to_mask_boundary": 70.59426879882812,
+      "fraction_votes_within_2px_of_boundary": 0.07165990319319052,
+      "winning_instance_equals_prediction": 0.2101608992726471,
+      "median_alpha_mass_per_view": 35.93601579901219,
+      "median_max_scale": 0.08387210965156555,
+      "median_opacity": 0.515172004699707,
+      "distance_to_body": {
+        "0.5": 0.06814073026180267,
+        "0.9": 0.7372121810913086
+      },
+      "far_from_body_fraction": 0.591580331325531,
+      "top_instances": {
+        "32": 2293,
+        "243": 532,
+        "122": 333,
+        "1": 299,
+        "190": 261,
+        "255": 237,
+        "40": 224
+      }
+    },
+    "diffuse": {
+      "count": 25875,
+      "fraction_of_isolated": 0.7108907082806748,
+      "median_visible_views": 50.0,
+      "median_label_votes": 50.0,
+      "median_winning_share": 0.3442623019218445,
+      "background_vote_share": 0.2222222238779068,
+      "background_is_winner_fraction": 0.3934685990338164,
+      "median_vote_margin": 0.08866994827985764,
+      "median_px_to_mask_boundary": 75.5717544555664,
+      "fraction_votes_within_2px_of_boundary": 0.07074253420167467,
+      "winning_instance_equals_prediction": 0.18280193236714976,
+      "median_alpha_mass_per_view": 18.74263708747948,
+      "median_max_scale": 0.0993785411119461,
+      "median_opacity": 0.8994064331054688,
+      "distance_to_body": {
+        "0.5": 0.2307247519493103,
+        "0.9": 2.180149555206299
+      },
+      "far_from_body_fraction": 0.8001159429550171,
+      "top_instances": {
+        "32": 3584,
+        "22": 1353,
+        "243": 1106,
+        "10": 888,
+        "190": 821,
+        "15": 724,
+        "2": 450
+      }
+    }
+  },
+  "notes": {
+    "alpha_mass": "opacity * 2*pi*sqrt(det(Sigma_2D)) summed over views",
+    "distance": "3D NN distance to confident body points of the voted class",
+    "body_reference": "pred==class & conf>=body_conf & not isolated"
+  },
+  "temporal_drift": {
+    "near_agree": {
+      "multi_view_consistent": 0.836332473407075,
+      "inconsistent": 0.6375149749167095,
+      "diffuse": 0.5700007265768854
+    },
+    "far_agree": {
+      "multi_view_consistent": 0.7411158579956908,
+      "inconsistent": 0.3485304466260173,
+      "diffuse": 0.14549425548711103
+    }
+  },
+  "scale_anomaly": {
+    "median_all_isolated": 0.09395097941160202,
+    "p99_all_isolated": 4.003026771545401,
+    "fraction_above_p99": 0.0100005494807407
+  }
+}

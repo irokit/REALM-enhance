@@ -53,7 +53,7 @@ def project_and_sample(xyz, cam, labels):
 
 def compute_vote_labels(xyz, cams, num_classes, vote_threshold=0.5,
                         min_votes=3, chunk=32768, device=None,
-                        front_tol=1.05):
+                        front_tol=1.05, return_dist=False):
     """Multi-view vote -> per-Gaussian (label, confidence, n_votes).
 
     Per view, only (near-)front-most Gaussians at each pixel cast a vote, so
@@ -68,7 +68,7 @@ def compute_vote_labels(xyz, cams, num_classes, vote_threshold=0.5,
     labels = torch.full((n,), -1, dtype=torch.long, device=device)
     conf = torch.zeros(n, dtype=torch.float32, device=device)
     total = torch.zeros(n, dtype=torch.long, device=device)
-    votes = torch.zeros(n, num_classes, dtype=torch.long, device=device)
+    votes = torch.zeros(n, num_classes, dtype=torch.int32, device=device)
 
     cam_list = [c for c in cams if getattr(c, "objects", None) is not None]
     for cam in cam_list:
@@ -95,7 +95,7 @@ def compute_vote_labels(xyz, cams, num_classes, vote_threshold=0.5,
                 continue
             votes.index_put_(
                 (fidx[ok], sampled[ok]),
-                torch.ones(int(ok.sum()), dtype=torch.long, device=device),
+                torch.ones(int(ok.sum()), dtype=torch.int32, device=device),
                 accumulate=True)
 
     win_val, win_lab = votes.max(dim=1)
@@ -105,6 +105,10 @@ def compute_vote_labels(xyz, cams, num_classes, vote_threshold=0.5,
     conf = share
     keep = (tot >= min_votes) & (share >= vote_threshold)
     labels = torch.where(keep, win_lab, torch.full_like(win_lab, -1))
+    if return_dist:
+        # Normalised per-Gaussian vote distribution (rows with no votes are 0).
+        dist = votes.float() / tot.clamp(min=1).float().unsqueeze(1)
+        return labels, conf, total, dist
     return labels, conf, total
 
 

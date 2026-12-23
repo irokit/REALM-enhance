@@ -26,7 +26,7 @@ import threading
 
 import numpy as np
 import torch
-from argparse import ArgumentParser
+from argparse import ArgumentParser, Namespace
 from PIL import Image
 
 REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -236,10 +236,20 @@ class RealmViewer:
         self.available_models = [
             ("orig", "output/lerf/figurines"),
             ("voteonly", "output/lerf/figurines_voteonly"),
+            ("voteonly_canonical", "output/lerf/figurines_voteonly_canonical_t02"),
+            ("vote_hard", "output/lerf/figurines_vote_hard"),
+            ("vote_soft", "output/lerf/figurines_vote_soft"),
+            ("vote_conf", "output/lerf/figurines_vote_conf"),
+            ("vote_st", "output/lerf/figurines_vote_st"),
+            ("vote_st_geom", "output/lerf/figurines_vote_st_geom"),
+            ("vote_void", "output/lerf/figurines_vote_void"),
             ("VS", "output/lerf/figurines_vs"),
             ("D2", "output/lerf/figurines_d2"),
             ("DG", "output/lerf/figurines_dg"),
             ("VSDG", "output/lerf/figurines_vsdg"),
+            ("orig_del_scale", "output/postprocess_delete/figurines_orig/scale"),
+            ("orig_del_adaptive", "output/postprocess_delete/figurines_orig/adaptive"),
+            ("orig_del_bridge", "output/postprocess_delete/figurines_orig/bridge"),
         ]
         self.model_label = self._label_for_path(self.model_path)
         # The refined mask produced by the GLSpaG local stage (paper Eq. 8).
@@ -484,18 +494,31 @@ class RealmViewer:
         torch.cuda.empty_cache()
         model_args = copy(self.dataset)
         model_args.model_path = model_path
+        model_cfg = {}
+        cfg_path = os.path.join(model_path, "cfg_args")
+        if os.path.isfile(cfg_path):
+            with open(cfg_path) as f:
+                model_cfg = eval(f.read(), {"Namespace": Namespace})
+        model_args.use_void = bool(getattr(model_cfg, "use_void", False))
         try:
             gaussians = GaussianModel(self.dataset.sh_degree)
             scene = Scene(model_args, gaussians,
                           load_iteration=search_for_iteration,
                           shuffle=False)
+            # 2D renderer expects exactly num_classes identity channels.
+            out_ch = self.dataset.num_classes + (1 if getattr(self.dataset, "use_void", False) else 0)
             classifier = torch.nn.Conv2d(
-                gaussians.num_objects, self.dataset.num_classes, kernel_size=1).cuda()
+                gaussians.num_objects, out_ch, kernel_size=1).cuda()
             classifier.load_state_dict(torch.load(
                 os.path.join(model_path, "point_cloud",
                              f"iteration_{search_for_iteration}", "classifier.pth"),
                 map_location="cuda"))
             classifier.eval()
+            if out_ch > self.dataset.num_classes:
+                # 2D rendering: mask out the extra void channel.
+                with torch.no_grad():
+                    classifier.weight[self.dataset.num_classes].zero_()
+                    classifier.bias[self.dataset.num_classes].fill_(-1e4)
         except Exception:
             torch.cuda.empty_cache()
             raise
@@ -503,6 +526,7 @@ class RealmViewer:
         self.scene = scene
         self.gaussians = gaussians
         self.classifier = classifier
+        self.dataset = model_args
         # Cameras are dataset-level, so rebuild the same view list as __init__.
         self.views = self.scene.getTrainCameras() + self.scene.getTestCameras()
         self.model_path = model_path
@@ -1301,13 +1325,15 @@ class RealmViewer:
         thr = self.mask_threshold if threshold is None else float(threshold)
         with torch.no_grad():
             logits3d = self.classifier(self.gaussians._objects_dc.permute(2, 0, 1))
-            # ``logits3d`` is (num_classes, N, 1) -> softmax over the class axis.
+            # When void is enabled, the classifier has num_classes+1 channels;
+            # keep the void channel in the 3D softmax so abstaining Gaussians
+            # are excluded from every instance mask.
             prob3d = torch.softmax(logits3d, dim=0)
             n = prob3d.shape[1]
             mask = torch.zeros(n, dtype=torch.bool, device=prob3d.device)
             for i in ids:
                 i = int(i)
-                if i < 0 or i >= prob3d.shape[0]:
+                if i < 0 or i >= self.dataset.num_classes:
                     continue
                 mask |= prob3d[i, :, 0] > thr
             return mask.reshape(-1).float()
@@ -2331,6 +2357,7 @@ INDEX_HTML = r"""<!DOCTYPE html>
           <select id="model_select">
             <option value="orig">orig</option>
             <option value="voteonly">voteonly</option>
+            <option value="voteonly_canonical">voteonly_canonical</option>
             <option value="VS">VS</option>
             <option value="D2">D2</option>
             <option value="DG">DG</option>

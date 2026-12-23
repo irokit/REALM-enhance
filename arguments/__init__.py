@@ -49,7 +49,7 @@ class ModelParams(ParamGroup):
         self._images = "images"
         self._resolution = -1
         self._white_background = False
-        self.data_device = "cuda"
+        self.data_device = os.getenv("CAM_DEVICE", "cuda")
         self.eval = False
         self.n_views = 100 
         self.random_init = False
@@ -101,6 +101,40 @@ class OptimizationParams(ParamGroup):
         # Vote acceptance: winning share and minimum supporting views.
         self.vote_threshold = 0.5
         self.vote_min_votes = 3
+        # Soft/reliability-aware vote supervision.
+        self.vote_mode = "hard"
+        self.vote_smooth = False
+        self.vote_smooth_k = 8
+        self.vote_smooth_alpha = 0.5
+        self.low_conf_policy = "skip"
+        self.weak_weight = 0.3
+        self.neutral_weight = 0.2
+        self.w_share = 1.0
+        self.w_margin = 1.0
+        self.w_boundary = 1.0
+        self.w_temporal = 1.0
+        self.w_geometric = 0.0
+        self.reliability_refresh_iter = -1
+        self.boundary_max_cams = 32
+        self.geom_dist_thresh = 2.5
+        self.geom_dist_scale = 3.0
+        self.geom_min_conf = 0.7
+        self.geom_min_cluster = 4
+        self.vote_temperature = 1.0
+        self.boundary_radius = 3
+        # Explicit void/abstain class for spatially detached or unreliable
+        # Gaussians (voice in 3D identity field only; 2D render unchanged).
+        self.use_void = False
+        self.void_lambda = 1.0
+        self.void_body_dist_thresh = 1.5
+        self.void_body_dist_scale = 2.0
+        self.void_low_conf = True
+        self.void_ce_scale = 1.0
+        self.void_min_conf = 0.7
+        self.void_min_cluster = 4
+        self.lambda_dist = 0.0
+        self.dist_k = 8
+        self.dist_mode = "plain"
 
         # Learning rate of the 3D mask during the local-refinement stage.
         # The mask is optimised with Adam, so the step size is roughly the

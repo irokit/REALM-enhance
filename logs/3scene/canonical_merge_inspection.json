@@ -1,0 +1,316 @@
+{
+  "n_raw_ids": 198,
+  "n_canonical_ids": 76,
+  "n_merged_groups": 17,
+  "top_groups": [
+    {
+      "root": 1,
+      "raw_ids": [
+        1,
+        2,
+        3,
+        6,
+        7,
+        9,
+        10,
+        11,
+        12,
+        13,
+        15,
+        16,
+        17,
+        20,
+        21,
+        22,
+        24,
+        29,
+        32,
+        33,
+        34,
+        36,
+        38,
+        40,
+        41,
+        42,
+        43,
+        45,
+        47,
+        49,
+        50,
+        52,
+        55,
+        57,
+        58,
+        59,
+        60,
+        63,
+        65,
+        67,
+        70,
+        75,
+        82,
+        88,
+        90,
+        91,
+        95,
+        96,
+        100,
+        103,
+        104,
+        107,
+        117,
+        118,
+        122,
+        124,
+        129,
+        130,
+        131,
+        134,
+        136,
+        151,
+        161,
+        175,
+        180,
+        187,
+        188,
+        192,
+        199,
+        203,
+        204,
+        205,
+        211,
+        215,
+        219,
+        220,
+        224,
+        228,
+        236,
+        243,
+        244,
+        247,
+        249,
+        253
+      ],
+      "frames_with_multiple_raw_ids": 298,
+      "frames_with_single_raw_id": 5,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    },
+    {
+      "root": 101,
+      "raw_ids": [
+        101,
+        139,
+        154,
+        157,
+        162,
+        179,
+        193,
+        202,
+        207,
+        214,
+        216,
+        221,
+        222,
+        227
+      ],
+      "frames_with_multiple_raw_ids": 32,
+      "frames_with_single_raw_id": 271,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    },
+    {
+      "root": 26,
+      "raw_ids": [
+        26,
+        73,
+        92,
+        94,
+        108,
+        167,
+        242
+      ],
+      "frames_with_multiple_raw_ids": 10,
+      "frames_with_single_raw_id": 293,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    },
+    {
+      "root": 111,
+      "raw_ids": [
+        111,
+        146,
+        191,
+        217
+      ],
+      "frames_with_multiple_raw_ids": 21,
+      "frames_with_single_raw_id": 282,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    },
+    {
+      "root": 113,
+      "raw_ids": [
+        113,
+        128,
+        155,
+        233
+      ],
+      "frames_with_multiple_raw_ids": 7,
+      "frames_with_single_raw_id": 296,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    },
+    {
+      "root": 46,
+      "raw_ids": [
+        46,
+        120,
+        172
+      ],
+      "frames_with_multiple_raw_ids": 6,
+      "frames_with_single_raw_id": 297,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    },
+    {
+      "root": 165,
+      "raw_ids": [
+        165,
+        184,
+        185
+      ],
+      "frames_with_multiple_raw_ids": 2,
+      "frames_with_single_raw_id": 301,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    },
+    {
+      "root": 5,
+      "raw_ids": [
+        5,
+        14
+      ],
+      "frames_with_multiple_raw_ids": 7,
+      "frames_with_single_raw_id": 296,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    },
+    {
+      "root": 18,
+      "raw_ids": [
+        18,
+        85
+      ],
+      "frames_with_multiple_raw_ids": 6,
+      "frames_with_single_raw_id": 297,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    },
+    {
+      "root": 164,
+      "raw_ids": [
+        164,
+        254
+      ],
+      "frames_with_multiple_raw_ids": 4,
+      "frames_with_single_raw_id": 299,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    },
+    {
+      "root": 213,
+      "raw_ids": [
+        213,
+        252
+      ],
+      "frames_with_multiple_raw_ids": 11,
+      "frames_with_single_raw_id": 292,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    },
+    {
+      "root": 123,
+      "raw_ids": [
+        123,
+        234
+      ],
+      "frames_with_multiple_raw_ids": 16,
+      "frames_with_single_raw_id": 287,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    },
+    {
+      "root": 116,
+      "raw_ids": [
+        116,
+        163
+      ],
+      "frames_with_multiple_raw_ids": 9,
+      "frames_with_single_raw_id": 294,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    },
+    {
+      "root": 143,
+      "raw_ids": [
+        143,
+        171
+      ],
+      "frames_with_multiple_raw_ids": 14,
+      "frames_with_single_raw_id": 289,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    },
+    {
+      "root": 160,
+      "raw_ids": [
+        160,
+        241
+      ],
+      "frames_with_multiple_raw_ids": 10,
+      "frames_with_single_raw_id": 293,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    },
+    {
+      "root": 66,
+      "raw_ids": [
+        66,
+        86
+      ],
+      "frames_with_multiple_raw_ids": 6,
+      "frames_with_single_raw_id": 297,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    },
+    {
+      "root": 225,
+      "raw_ids": [
+        225,
+        245
+      ],
+      "frames_with_multiple_raw_ids": 3,
+      "frames_with_single_raw_id": 300,
+      "mean_coexistence_iou": 0.0,
+      "max_coexistence_iou": 0.0,
+      "verdict_hint": "likely_true_drift"
+    }
+  ]
+}

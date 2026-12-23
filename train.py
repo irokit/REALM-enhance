@@ -13,6 +13,11 @@ from utils.loss_utils import l1_loss, ssim, loss_cls_3d, distance_consistency_lo
 import torch.nn.functional as F
 from utils.vote_labels import compute_vote_labels, smooth_vote_labels
 import sys
+from utils.vote_reliability import (vote_margin, boundary_distance,
+                                    cross_frame_consistency, compute_reliability,
+                                    multi_view_boundary_distance,
+                                    body_geom_reliability)
+from utils.void_supervision import build_void_targets, void_weighted_ce
 from scene import Scene, GaussianModel
 from utils.general_utils import safe_state
 import uuid
@@ -33,42 +38,147 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
     scene = Scene(dataset, gaussians)
     gaussians.training_setup(opt)
     num_classes = dataset.num_classes
-    print("Num classes: ",num_classes)
-    classifier = torch.nn.Conv2d(gaussians.num_objects, num_classes, kernel_size=1)
+    # When void is enabled in the config, the classifier has one extra output
+    # channel for abstaining Gaussians (2D rendering still uses num_classes).
+    num_output_classes = num_classes + (1 if getattr(opt, "use_void", False) else 0)
+    print("Num classes: ", num_classes, "(+void)" if num_output_classes > num_classes else "")
+    classifier = torch.nn.Conv2d(gaussians.num_objects, num_output_classes, kernel_size=1)
     cls_criterion = torch.nn.CrossEntropyLoss(reduction='none')
     cls_optimizer = torch.optim.Adam(classifier.parameters(), lr=5e-4)
     classifier.cuda()
     if checkpoint:
-        (model_params, first_iter) = torch.load(checkpoint)
-        gaussians.restore(model_params, opt)
+        if checkpoint.lower().endswith(".ply"):
+            # Fine-tune from a saved Gaussian PLY + sibling classifier.pth.
+            # The current training code only saves a PLY at final iterations,
+            # so this path avoids requiring a separate .pth optimizer checkpoint.
+            gaussians.load_ply(checkpoint)
+            gaussians.training_setup(opt)
+            first_iter = 0
+            # load_ply restores optimizable parameters but not densification
+            # bookkeeping tensors, which were sized for the initial point cloud.
+            n_pts = gaussians.get_xyz.shape[0]
+            gaussians.max_radii2D = torch.zeros((n_pts,), device="cuda")
+            gaussians.xyz_gradient_accum = torch.zeros((n_pts, 1), device="cuda")
+            gaussians.denom = torch.zeros((n_pts, 1), device="cuda")
+            clf_path = os.path.join(
+                os.path.dirname(checkpoint), "classifier.pth")
+            if os.path.exists(clf_path):
+                classifier.load_state_dict(torch.load(clf_path, map_location="cuda"))
+                print(f"loaded classifier from {clf_path}")
+        else:
+            (model_params, first_iter) = torch.load(checkpoint)
+            gaussians.restore(model_params, opt)
 
     # --- P0: per-Gaussian vote supervision ---------------------------------
     # Project every Gaussian into all training views, sample the DEVA id at
-    # that pixel and vote.  The winning label gives each Gaussian a *direct*
-    # target (see utils/vote_labels.py); points without a consensus are -1.
-    if getattr(opt, "lambda_vote", 0.0) > 0:
-        try:
-            vlabels, vconf, vtotal = compute_vote_labels(
-                gaussians.get_xyz.detach(), scene.getTrainCameras(),
-                num_classes,
+    # that pixel and vote.  Reliability is recomputed after densification
+    # finishes so cloned/split children are judged on their final geometry.
+    def refresh_vote_reliability():
+        xyz = gaussians.get_xyz.detach()
+        torch.cuda.empty_cache()
+        if need_dist:
+            vl, vc, vt, vd = compute_vote_labels(
+                xyz, cams, num_classes,
+                vote_threshold=getattr(opt, "vote_threshold", 0.5),
+                min_votes=getattr(opt, "vote_min_votes", 3),
+                return_dist=True)
+            margin = vote_margin(vd)
+            if mode in ("st_weighted", "st_geom"):
+                bdist = multi_view_boundary_distance(
+                    xyz, cams, vl, radius=getattr(opt, "boundary_radius", 3),
+                    max_cams=getattr(opt, "boundary_max_cams", 32))
+                temporal = cross_frame_consistency(xyz, cams, vl, vt)
+            else:
+                bdist = torch.ones_like(margin)
+                temporal = torch.ones_like(margin)
+            geometric = None
+            if mode == "st_geom":
+                geometric, _ = body_geom_reliability(
+                    xyz, vl, vc,
+                    d_thresh=getattr(opt, "geom_dist_thresh", 2.5),
+                    d_scale=getattr(opt, "geom_dist_scale", 3.0),
+                    min_conf=getattr(opt, "geom_min_conf", 0.7),
+                    min_cluster=getattr(opt, "geom_min_cluster", 4))
+            t, w = compute_reliability(
+                vd, vl, vt, margin=margin, boundary=bdist, temporal=temporal,
+                geometric=geometric,
+                min_votes=getattr(opt, "vote_min_votes", 3),
+                low_conf_policy=getattr(opt, "low_conf_policy", "skip"),
+                vote_threshold=getattr(opt, "vote_threshold", 0.5),
+                weak_weight=getattr(opt, "weak_weight", 0.3),
+                neutral_weight=getattr(opt, "neutral_weight", 0.2),
+                w_share=getattr(opt, "w_share", 1.0),
+                w_margin=getattr(opt, "w_margin", 1.0),
+                w_boundary=getattr(opt, "w_boundary", 1.0),
+                w_temporal=getattr(opt, "w_temporal", 1.0),
+                w_geometric=getattr(opt, "w_geometric", 0.0),
+                temperature=getattr(opt, "vote_temperature", 1.0))
+            gaussians.vote_labels = vl
+            gaussians.vote_conf = vc
+            gaussians.vote_dist = t
+            gaussians.vote_weight = w
+            n_valid = int((vl >= 0).sum())
+            extra = (f", mean reliability {float(w[vl >= 0].mean()) if n_valid else 0.0:.2f}"
+                     + (f", mean geom {float(geometric[vl >= 0].mean()):.2f}"
+                        if geometric is not None and n_valid else ""))
+        else:
+            vl, vc, vt = compute_vote_labels(
+                xyz, cams, num_classes,
                 vote_threshold=getattr(opt, "vote_threshold", 0.5),
                 min_votes=getattr(opt, "vote_min_votes", 3))
-            if getattr(opt, "vote_smooth", False):
-                vlabels, vconf = smooth_vote_labels(
-                    vlabels, vconf, gaussians.get_xyz.detach(),
-                    k=getattr(opt, "vote_smooth_k", 8),
-                    alpha=getattr(opt, "vote_smooth_alpha", 0.5))
-            gaussians.vote_labels = vlabels
-            gaussians.vote_conf = vconf
-            n_valid = int((vlabels >= 0).sum())
-            print(f"[P0] vote labels: {n_valid}/{vlabels.shape[0]} Gaussians "
-                  f"supervised ({100.0 * n_valid / max(1, vlabels.shape[0]):.1f}%), "
-                  f"mean winning share "
-                  f"{float(vconf[vlabels >= 0].mean()) if n_valid else 0.0:.2f}")
+            gaussians.vote_labels = vl
+            gaussians.vote_conf = vc
+            gaussians.vote_dist = None
+            gaussians.vote_weight = None
+            n_valid = int((vl >= 0).sum())
+            extra = ""
+        if getattr(opt, "use_void", False) and gaussians.vote_dist is not None:
+            vtarget, vweight, d_body, void = build_void_targets(
+                xyz, vl, vc, dist=gaussians.vote_dist, total=vt,
+                weight=gaussians.vote_weight,
+                vote_threshold=getattr(opt, "vote_threshold", 0.5),
+                min_votes=getattr(opt, "vote_min_votes", 3),
+                body_dist_thresh=getattr(opt, "void_body_dist_thresh", 0.35),
+                body_dist_scale=getattr(opt, "void_body_dist_scale", 0.25),
+                low_conf_void=getattr(opt, "void_low_conf", True),
+                min_conf=getattr(opt, "void_min_conf", 0.7),
+                min_cluster=getattr(opt, "void_min_cluster", 12))
+            gaussians.void_target = vtarget
+            gaussians.void_weight = vweight
+            print(f"[P0] void targets: mean void prob {float(void.mean()):.3f}, "
+                  f"detached(>0.5) {100.0 * float((void > 0.5).float().mean()):.1f}%", flush=True)
+        else:
+            gaussians.void_target = None
+            gaussians.void_weight = None
+        torch.cuda.empty_cache()
+        print(f"[P0] vote mode={mode}: {n_valid}/{vl.shape[0]} Gaussians "
+              f"supervised ({100.0 * n_valid / max(1, vl.shape[0]):.1f}%), "
+              f"mean winning share {float(vc[vl >= 0].mean()) if n_valid else 0.0:.2f}{extra}",
+              flush=True)
+
+    if getattr(opt, "lambda_vote", 0.0) > 0:
+        try:
+            mode = getattr(opt, "vote_mode", "hard")
+            need_dist = mode in ("soft", "confidence", "st_weighted", "st_geom")
+            cams = [c for c in scene.getTrainCameras()
+                    if getattr(c, "objects", None) is not None]
+            refresh_vote_reliability()
+            # Camera images/object masks are no longer needed after reliability
+            # computation; offload them to CPU so training has full VRAM.
+            for c in scene.getTrainCameras() + scene.getTestCameras():
+                c.data_device = "cpu"
+                c.original_image = c.original_image.cpu()
+                if getattr(c, "objects", None) is not None:
+                    c.objects = c.objects.cpu()
         except Exception as e:
             print(f"[P0] vote labels unavailable ({e}); continuing without them")
             gaussians.vote_labels = None
             gaussians.vote_conf = None
+            gaussians.vote_dist = None
+            gaussians.vote_weight = None
+            gaussians.void_target = None
+            gaussians.void_weight = None
+            refresh_vote_reliability = None
 
     bg_color = [1, 1, 1] if dataset.white_background else [0, 0, 0]
     background = torch.tensor(bg_color, dtype=torch.float32, device="cuda")
@@ -117,21 +227,63 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
         if iteration % 100 == 0 : 
             save_tensor_as_png(image, "debug/render.png")
         # Object Loss
-        gt_obj = viewpoint_cam.objects.cuda().long()
+        # 2D object loss computed in row chunks: a full (256, 728, 986) float
+        # logit volume costs ~0.7 GiB, which matters when sharing a GPU.
         logits = classifier(objects)
-        loss_obj = cls_criterion(logits.unsqueeze(0), gt_obj.unsqueeze(0)).squeeze().mean()
-        loss_obj = loss_obj / torch.log(torch.tensor(num_classes))  # normalize to (0,1)
+        gt_obj = viewpoint_cam.objects.cuda().long()
+        loss_obj = 0.0
+        row_chunk = 128
+        for r0 in range(0, logits.shape[1], row_chunk):
+            r1 = min(r0 + row_chunk, logits.shape[1])
+            part = cls_criterion(logits[:, r0:r1].unsqueeze(0),
+                                 gt_obj[r0:r1].unsqueeze(0)).squeeze().mean()
+            loss_obj = loss_obj + part * ((r1 - r0) / logits.shape[1])
+        loss_obj = loss_obj / torch.log(torch.tensor(num_classes))
 
         # P0: direct per-Gaussian CE on the 3D identity features.  This is
         # the term that supervises Gaussians which barely contribute to any
         # rendered pixel (occluded / low-opacity floaters).
         loss_vote = None
-        if (getattr(opt, "lambda_vote", 0.0) > 0
+        use_void = (getattr(opt, "use_void", False)
+                    and getattr(gaussians, "void_target", None) is not None
+                    and gaussians.void_target.shape[0] == gaussians._objects_dc.shape[0])
+        if use_void:
+            # (K+1, N) logits already include the learnable void channel.
+            # 2D rendering still uses the first K channels only.
+            _logits_ext = classifier(gaussians._objects_dc.permute(2, 0, 1))[:, :, 0].t().contiguous()
+            loss_vote = void_weighted_ce(
+                _logits_ext, gaussians.void_target, gaussians.void_weight,
+                void_ce_scale=getattr(opt, "void_ce_scale", 1.0))
+            loss_vote = loss_vote * float(opt.lambda_vote) * float(getattr(opt, "void_lambda", 1.0))
+        elif (getattr(opt, "lambda_vote", 0.0) > 0
                 and getattr(gaussians, "vote_labels", None) is not None
                 and gaussians.vote_labels.shape[0] == gaussians._objects_dc.shape[0]):
             _vl = gaussians.vote_labels
             _valid = _vl >= 0
-            if bool(_valid.any()):
+            _mode = getattr(opt, "vote_mode", "hard")
+            if _mode in ("soft", "confidence", "st_weighted", "st_geom") and getattr(gaussians, "vote_dist", None) is not None:
+                _dist = gaussians.vote_dist
+                _w = gaussians.vote_weight
+                _mask = _w > 0
+                if bool(_mask.any()):
+                    # Chunked (256, B) logits/softmax: avoids a full 256 x N
+                    # materialisation when N reaches ~500k Gaussians.
+                    idx = torch.nonzero(_mask, as_tuple=False).flatten()
+                    ch = 65536
+                    num_sum = 0.0
+                    den_sum = float(_w[_mask].sum().item())
+                    for st in range(0, idx.numel(), ch):
+                        sel = idx[st:st + ch]
+                        part = gaussians._objects_dc[sel].permute(1, 2, 0).contiguous()[:, :, None]
+                        lp = F.log_softmax(classifier(part)[:, :, 0, :][0], dim=0)
+                        tgt = _dist[sel].clamp(min=1e-8)
+                        tgt = tgt / tgt.sum(dim=1, keepdim=True).clamp(min=1e-8)
+                        ce = -(tgt * lp.t()).sum(dim=1)
+                        num_sum = num_sum + (_w[sel] * ce).sum()
+                    loss_vote = (num_sum / max(den_sum, 1.0)
+                                 / torch.log(torch.tensor(float(num_classes))))
+                    loss_vote = loss_vote * float(opt.lambda_vote)
+            elif bool(_valid.any()):
                 # (num_classes, N, 1) -> (num_classes, N)
                 _logits3d = classifier(gaussians._objects_dc.permute(2, 0, 1))[:, :, 0]
                 loss_vote = F.cross_entropy(
@@ -139,15 +291,31 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
                 loss_vote = loss_vote * float(opt.lambda_vote)
 
         # Loss
-        gt_image = viewpoint_cam.original_image.cuda()
+        gt_image = viewpoint_cam.original_image.to("cuda", non_blocking=True)
+        if getattr(viewpoint_cam, "objects", None) is not None and not viewpoint_cam.objects.is_cuda:
+            viewpoint_cam.objects = viewpoint_cam.objects.to("cuda", non_blocking=True)
         Ll1 = l1_loss(image, gt_image)
+        # Free the moved tensors immediately; keeping them on GPU between
+        # iterations pins ~2 GiB of VRAM unnecessarily.
+        viewpoint_cam.original_image = gt_image.cpu()
+        if getattr(viewpoint_cam, "objects", None) is not None:
+            viewpoint_cam.objects = viewpoint_cam.objects.cpu()
 
         loss_obj_3d = None
         if iteration % opt.reg3d_interval == 0:
             # regularize at certain intervals
-            logits3d = classifier(gaussians._objects_dc.permute(2,0,1))
-            prob_obj3d = torch.softmax(logits3d,dim=0).squeeze().permute(1,0)
-            loss_obj_3d = loss_cls_3d(gaussians._xyz.squeeze().detach(), prob_obj3d, opt.reg3d_k, opt.reg3d_lambda_val, opt.reg3d_max_points, opt.reg3d_sample_size)
+            # loss_cls_3d only needs sample_size points; subsample before the
+            # classifier so we never materialise (num_classes, N) logits.
+            n_all = gaussians.get_xyz.shape[0]
+            max_pts = min(int(getattr(opt, "reg3d_max_points", 200000)), n_all)
+            sub = torch.randperm(n_all, device="cuda")[:max_pts]
+            part = gaussians._objects_dc[sub].permute(1, 2, 0).contiguous()[:, :, None]
+            logits3d = classifier(part)
+            if use_void:
+                prob_obj3d = torch.softmax(logits3d, dim=0).squeeze().permute(1, 0)
+            else:
+                prob_obj3d = torch.softmax(logits3d[:num_classes], dim=0).squeeze().permute(1, 0)
+            loss_obj_3d = loss_cls_3d(gaussians.get_xyz[sub].squeeze().detach(), prob_obj3d, opt.reg3d_k, opt.reg3d_lambda_val, opt.reg3d_max_points, opt.reg3d_sample_size)
             loss = (1.0 - opt.lambda_dssim) * Ll1 + opt.lambda_dssim * (1.0 - ssim(image, gt_image)) + loss_obj + loss_obj_3d
         else:
             loss = (1.0 - opt.lambda_dssim) * Ll1 + opt.lambda_dssim * (1.0 - ssim(image, gt_image)) + loss_obj
@@ -200,6 +368,13 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
                 if iteration % opt.opacity_reset_interval == 0 or (dataset.white_background and iteration == opt.densify_from_iter):
                     gaussians.reset_opacity()
 
+            # Refresh reliability on the post-densification point cloud once.
+            refresh_iter = int(getattr(opt, "reliability_refresh_iter", -1))
+            if refresh_iter > 0 and iteration == refresh_iter and refresh_vote_reliability is not None:
+                torch.cuda.empty_cache()
+                print(f"[P0] refreshing vote reliability at iter {iteration}", flush=True)
+                refresh_vote_reliability()
+
             # Optimizer step
             if iteration < opt.iterations:
                 gaussians.optimizer.step()
@@ -223,7 +398,7 @@ def prepare_output_and_logger(args):
     print("Output folder: {}".format(args.model_path))
     os.makedirs(args.model_path, exist_ok = True)
     with open(os.path.join(args.model_path, "cfg_args"), 'w') as cfg_log_f:
-        cfg_log_f.write(str(Namespace(**vars(args))))
+        cfg_log_f.write(str(Namespace(**vars(args), use_void=bool(getattr(args, "use_void", False)))))
 
 
 def training_report(iteration, Ll1, loss, l1_loss, elapsed, testing_iterations, scene : Scene, renderFunc, renderArgs, loss_obj_3d, use_wandb):
@@ -310,6 +485,31 @@ if __name__ == "__main__":
     args.vote_smooth = config.get("vote_smooth", False)
     args.vote_smooth_k = config.get("vote_smooth_k", 8)
     args.vote_smooth_alpha = config.get("vote_smooth_alpha", 0.5)
+    args.vote_mode = config.get("vote_mode", "hard")
+    args.low_conf_policy = config.get("low_conf_policy", "skip")
+    args.weak_weight = config.get("weak_weight", 0.3)
+    args.neutral_weight = config.get("neutral_weight", 0.2)
+    args.w_share = config.get("w_share", 1.0)
+    args.w_margin = config.get("w_margin", 1.0)
+    args.w_boundary = config.get("w_boundary", 1.0)
+    args.w_temporal = config.get("w_temporal", 1.0)
+    args.w_geometric = config.get("w_geometric", 0.0)
+    args.reliability_refresh_iter = config.get("reliability_refresh_iter", -1)
+    args.boundary_max_cams = config.get("boundary_max_cams", 32)
+    args.geom_dist_thresh = config.get("geom_dist_thresh", 2.5)
+    args.geom_dist_scale = config.get("geom_dist_scale", 3.0)
+    args.geom_min_conf = config.get("geom_min_conf", 0.7)
+    args.geom_min_cluster = config.get("geom_min_cluster", 4)
+    args.vote_temperature = config.get("vote_temperature", 1.0)
+    args.boundary_radius = config.get("boundary_radius", 3)
+    args.use_void = config.get("use_void", False)
+    args.void_lambda = config.get("void_lambda", 1.0)
+    args.void_body_dist_thresh = config.get("void_body_dist_thresh", 1.5)
+    args.void_body_dist_scale = config.get("void_body_dist_scale", 2.0)
+    args.void_low_conf = config.get("void_low_conf", True)
+    args.void_ce_scale = config.get("void_ce_scale", 1.0)
+    args.void_min_conf = config.get("void_min_conf", 0.7)
+    args.void_min_cluster = config.get("void_min_cluster", 4)
     args.lambda_dist = config.get("lambda_dist", 0.0)
     args.dist_k = config.get("dist_k", 8)
     args.dist_mode = config.get("dist_mode", "plain")

@@ -84,6 +84,7 @@ def _cfg_args(model_path):
 
 def _dataset_params(model_path, args):
     cfg = _cfg_args(model_path)
+    object_path = getattr(args, "object_path", None) or getattr(cfg, "object_path", "object_mask")
     return SimpleNamespace(
         sh_degree=0,
         source_path=cfg.source_path,
@@ -96,14 +97,15 @@ def _dataset_params(model_path, args):
         n_views=getattr(cfg, "n_views", 100),
         random_init=False,
         train_split=True,
-        object_path=getattr(cfg, "object_path", "object_mask"),
+        object_path=object_path,
         num_classes=getattr(cfg, "num_classes", 256),
     )
 
 
-def evaluate(name, model_path, iteration, num_cams=-1, cam_step=1):
+def evaluate(name, model_path, iteration, num_cams=-1, cam_step=1, object_path=None):
     cfg = _cfg_args(model_path)
-    ds = _dataset_params(model_path, cfg)
+    eval_args = SimpleNamespace(object_path=object_path)
+    ds = _dataset_params(model_path, eval_args)
     pipe = SimpleNamespace(
         convert_SHs_python=False, compute_cov3D_python=False, debug=False)
     nc = int(ds.num_classes)
@@ -111,7 +113,7 @@ def evaluate(name, model_path, iteration, num_cams=-1, cam_step=1):
 
     g = GaussianModel(ds.sh_degree)
     scene = Scene(ds, g, load_iteration=iteration, shuffle=False)
-    clf = torch.nn.Conv2d(g.num_objects, nc, kernel_size=1).cuda()
+    clf = torch.nn.Conv2d(g.num_objects, nc + (1 if getattr(cfg, "use_void", False) else 0), kernel_size=1).cuda()
     clf.load_state_dict(torch.load(
         os.path.join(model_path, "point_cloud", f"iteration_{iteration}", "classifier.pth"),
         map_location="cuda"))
@@ -195,12 +197,22 @@ def evaluate(name, model_path, iteration, num_cams=-1, cam_step=1):
                              for c in torch.nonzero(present).flatten().tolist()},
     })
 
-    # 3D predictions vs depth-buffered multi-view vote reference.
     with torch.no_grad():
-        logits = clf(g._objects_dc.permute(2, 0, 1))[:, :, 0]
-        prob = torch.softmax(logits, 0)
-        pred3d = prob.argmax(0)
-        conf3d = prob.max(0).values
+        # Chunk over Gaussians: a single 256 x 1.6M softmax needs >1.5 GiB
+        # contiguous memory and can OOM even when total free VRAM looks ample.
+        obj = g._objects_dc  # (N, 1, 16)
+        preds, confs = [], []
+        for st in range(0, obj.shape[0], 131072):
+            part = obj[st:st + 131072].permute(1, 2, 0).contiguous()[:, :, None]
+            lp = clf(part)[:, :, 0, :][0]   # (nc or nc+1, B)
+            if getattr(cfg, "use_void", False):
+                # Void wins => no instance (label 0 = background) for 3D metrics.
+                lp = torch.cat((lp[:nc], torch.full((1, lp.shape[1]), -1e9, device=lp.device)), dim=0)
+            pr = torch.softmax(lp, dim=0)
+            preds.append(pr.argmax(0))
+            confs.append(pr.max(0).values)
+        pred3d = torch.cat(preds, dim=0)
+        conf3d = torch.cat(confs, dim=0)
 
     vlab, _vconf, _vtot = compute_vote_labels(
         g.get_xyz.detach(), scene.getTrainCameras(), nc,
@@ -249,13 +261,16 @@ def main():
     p.add_argument("--cams", type=int, default=-1,
                    help="cap number of evaluated train cameras (-1 = all)")
     p.add_argument("--cam-step", type=int, default=1)
+    p.add_argument("--object-path", default=None,
+                   help="Override GT mask directory for all models (e.g. object_mask).")
     args = p.parse_args()
 
     results = {}
     for entry in args.models:
         name, spec = entry.split("=", 1)
         mpath, it = spec.rsplit(":", 1)
-        results[name] = evaluate(name, mpath, int(it), args.cams, args.cam_step)
+        results[name] = evaluate(name, mpath, int(it), args.cams, args.cam_step,
+                                 args.object_path)
         brief = {k: v for k, v in results[name].items()
                  if k not in ("2d_per_class_iou", "model", "model_path", "source_path")}
         print(json.dumps(brief, indent=2), flush=True)

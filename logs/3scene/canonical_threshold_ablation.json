@@ -1,0 +1,77 @@
+{
+  "raw": {
+    "agreement": {
+      "median": 0.6635808807574122,
+      "mean": 0.6511636421317449,
+      "frames_below_0.9": 294,
+      "frames": 302
+    },
+    "vote": {
+      "coverage": 0.613335907459259,
+      "confidence_mean": 0.6033797860145569,
+      "confidence_median": 0.5696969628334045,
+      "share_above_0.8": 0.25456568598747253,
+      "share_below_0.5": 0.3790847957134247
+    }
+  },
+  "tau_0.1": {
+    "agreement": {
+      "median": 0.9948985221055754,
+      "mean": 0.9658458220702455,
+      "frames_below_0.9": 33,
+      "frames": 302
+    },
+    "vote": {
+      "coverage": 0.9300450086593628,
+      "confidence_mean": 0.8058164715766907,
+      "confidence_median": 0.8644067645072937,
+      "share_above_0.8": 0.5797286629676819,
+      "share_below_0.5": 0.06237567588686943
+    }
+  },
+  "tau_0.2": {
+    "agreement": {
+      "median": 0.969135014606578,
+      "mean": 0.9309802383889474,
+      "frames_below_0.9": 82,
+      "frames": 302
+    },
+    "vote": {
+      "coverage": 0.7929158806800842,
+      "confidence_mean": 0.7328771352767944,
+      "confidence_median": 0.7631579041481018,
+      "share_above_0.8": 0.47640466690063477,
+      "share_below_0.5": 0.1995048224925995
+    }
+  },
+  "tau_0.3": {
+    "agreement": {
+      "median": 0.7277594746354693,
+      "mean": 0.7172125401649451,
+      "frames_below_0.9": 285,
+      "frames": 302
+    },
+    "vote": {
+      "coverage": 0.677060604095459,
+      "confidence_mean": 0.662193238735199,
+      "confidence_median": 0.625,
+      "share_above_0.8": 0.3731231093406677,
+      "share_below_0.5": 0.31536006927490234
+    }
+  },
+  "tau_0.4": {
+    "agreement": {
+      "median": 0.7080255495510203,
+      "mean": 0.6982281618045044,
+      "frames_below_0.9": 288,
+      "frames": 302
+    },
+    "vote": {
+      "coverage": 0.6554474830627441,
+      "confidence_mean": 0.6512728929519653,
+      "confidence_median": 0.6190476417541504,
+      "share_above_0.8": 0.36874067783355713,
+      "share_below_0.5": 0.33697324991226196
+    }
+  }
+}

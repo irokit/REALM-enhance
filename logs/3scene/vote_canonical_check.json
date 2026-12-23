@@ -1,0 +1,31 @@
+{
+  "model": "output/lerf/figurines_voteonly",
+  "iteration": 30000,
+  "raw": {
+    "object_path": "object_mask",
+    "n_gaussians": 495161,
+    "coverage": 0.613335907459259,
+    "confidence_mean": 0.6033797860145569,
+    "confidence_median": 0.5696969628334045,
+    "share_above_0.8": 0.25456568598747253,
+    "share_between_0.5_0.8": 0.36442694067955017,
+    "share_below_0.5": 0.3790847957134247,
+    "total_votes_mean": 74.2344741821289
+  },
+  "canonical": {
+    "object_path": "object_mask_canonical",
+    "n_gaussians": 495161,
+    "coverage": 0.7929158806800842,
+    "confidence_mean": 0.7328771352767944,
+    "confidence_median": 0.7631579041481018,
+    "share_above_0.8": 0.47640466690063477,
+    "share_between_0.5_0.8": 0.3221679627895355,
+    "share_below_0.5": 0.1995048224925995,
+    "total_votes_mean": 74.2344741821289
+  },
+  "labels_both_valid": 303700,
+  "label_agreement_given_both": 0.3588179051876068,
+  "gained_labels": 88921,
+  "lost_labels": 0,
+  "changed_labels": 194727
+}

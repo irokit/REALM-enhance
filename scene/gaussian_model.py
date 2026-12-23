@@ -60,6 +60,15 @@ class GaussianModel:
         # the per-Gaussian supervision entirely.
         self.vote_labels = None
         self.vote_conf = None
+        # Soft-vote extension: per-Gaussian normalised vote distribution and
+        # per-Gaussian reliability weight.  Both are optional and follow the
+        # same densify/prune lifecycle as vote_labels/vote_conf.
+        self.vote_dist = None
+        self.vote_weight = None
+        # Explicit void/abstain target (K+1) and weight; follows the same
+        # densify/prune lifecycle (children inherit their parent's target).
+        self.void_target = None
+        self.void_weight = None
         self.num_objects = 16
         self.max_radii2D = torch.empty(0)
         self.xyz_gradient_accum = torch.empty(0)
@@ -615,6 +624,14 @@ class GaussianModel:
             self.vote_labels = self.vote_labels[valid_points_mask]
         if getattr(self, "vote_conf", None) is not None and self.vote_conf.shape[0] == valid_points_mask.shape[0]:
             self.vote_conf = self.vote_conf[valid_points_mask]
+        if getattr(self, "vote_dist", None) is not None and self.vote_dist.shape[0] == valid_points_mask.shape[0]:
+            self.vote_dist = self.vote_dist[valid_points_mask]
+        if getattr(self, "vote_weight", None) is not None and self.vote_weight.shape[0] == valid_points_mask.shape[0]:
+            self.vote_weight = self.vote_weight[valid_points_mask]
+        if getattr(self, "void_target", None) is not None and self.void_target.shape[0] == valid_points_mask.shape[0]:
+            self.void_target = self.void_target[valid_points_mask]
+        if getattr(self, "void_weight", None) is not None and self.void_weight.shape[0] == valid_points_mask.shape[0]:
+            self.void_weight = self.void_weight[valid_points_mask]
 
     def cat_tensors_to_optimizer(self, tensors_dict):
         optimizable_tensors = {}
@@ -638,7 +655,7 @@ class GaussianModel:
 
         return optimizable_tensors
 
-    def densification_postfix(self, new_xyz, new_features_dc, new_features_rest, new_opacities, new_scaling, new_rotation, new_objects_dc, new_vote_labels=None, new_vote_conf=None):
+    def densification_postfix(self, new_xyz, new_features_dc, new_features_rest, new_opacities, new_scaling, new_rotation, new_objects_dc, new_vote_labels=None, new_vote_conf=None, new_vote_dist=None, new_vote_weight=None, new_void_target=None, new_void_weight=None):
         d = {"xyz": new_xyz,
         "f_dc": new_features_dc,
         "f_rest": new_features_rest,
@@ -673,9 +690,30 @@ class GaussianModel:
             if self.vote_labels.shape[0] + n_new == self.get_xyz.shape[0]:
                 self.vote_labels = torch.cat([self.vote_labels, new_vote_labels.to(self.vote_labels.device)])
                 self.vote_conf = torch.cat([self.vote_conf, new_vote_conf.to(self.vote_conf.device)])
+                if self.vote_dist is not None:
+                    if new_vote_dist is None:
+                        new_vote_dist = torch.zeros((n_new, self.vote_dist.shape[1]), dtype=self.vote_dist.dtype, device=self.vote_dist.device)
+                    self.vote_dist = torch.cat([self.vote_dist, new_vote_dist.to(self.vote_dist.device)])
+                if self.vote_weight is not None:
+                    if new_vote_weight is None:
+                        new_vote_weight = torch.zeros(n_new, dtype=self.vote_weight.dtype, device=self.vote_weight.device)
+                    self.vote_weight = torch.cat([self.vote_weight, new_vote_weight.to(self.vote_weight.device)])
+                if self.void_target is not None:
+                    if new_void_target is None:
+                        new_void_target = torch.zeros((n_new, self.void_target.shape[1]), dtype=self.void_target.dtype, device=self.void_target.device)
+                        new_void_target[:, -1] = 1.0
+                    self.void_target = torch.cat([self.void_target, new_void_target.to(self.void_target.device)])
+                if self.void_weight is not None:
+                    if new_void_weight is None:
+                        new_void_weight = torch.zeros(n_new, dtype=self.void_weight.dtype, device=self.void_weight.device)
+                    self.void_weight = torch.cat([self.void_weight, new_void_weight.to(self.void_weight.device)])
             else:
                 self.vote_labels = None
                 self.vote_conf = None
+                self.vote_dist = None
+                self.vote_weight = None
+                self.void_target = None
+                self.void_weight = None
 
     def densify_and_split(self, grads, grad_threshold, scene_extent, N=2):
         n_init_points = self.get_xyz.shape[0]
@@ -700,7 +738,11 @@ class GaussianModel:
 
         new_vote_labels = self.vote_labels[selected_pts_mask].repeat(N) if getattr(self, "vote_labels", None) is not None else None
         new_vote_conf = self.vote_conf[selected_pts_mask].repeat(N) if getattr(self, "vote_conf", None) is not None else None
-        self.densification_postfix(new_xyz, new_features_dc, new_features_rest, new_opacity, new_scaling, new_rotation, new_objects_dc, new_vote_labels, new_vote_conf)
+        new_vote_dist = self.vote_dist[selected_pts_mask].repeat(N, 1) if getattr(self, "vote_dist", None) is not None else None
+        new_vote_weight = self.vote_weight[selected_pts_mask].repeat(N) if getattr(self, "vote_weight", None) is not None else None
+        new_void_target = self.void_target[selected_pts_mask].repeat(N, 1) if getattr(self, "void_target", None) is not None else None
+        new_void_weight = self.void_weight[selected_pts_mask].repeat(N) if getattr(self, "void_weight", None) is not None else None
+        self.densification_postfix(new_xyz, new_features_dc, new_features_rest, new_opacity, new_scaling, new_rotation, new_objects_dc, new_vote_labels, new_vote_conf, new_vote_dist, new_vote_weight, new_void_target, new_void_weight)
 
         prune_filter = torch.cat((selected_pts_mask, torch.zeros(N * selected_pts_mask.sum(), device="cuda", dtype=bool)))
         self.prune_points(prune_filter)
@@ -720,8 +762,12 @@ class GaussianModel:
         new_objects_dc = self._objects_dc[selected_pts_mask]
         new_vote_labels = self.vote_labels[selected_pts_mask] if getattr(self, "vote_labels", None) is not None else None
         new_vote_conf = self.vote_conf[selected_pts_mask] if getattr(self, "vote_conf", None) is not None else None
+        new_vote_dist = self.vote_dist[selected_pts_mask] if getattr(self, "vote_dist", None) is not None else None
+        new_vote_weight = self.vote_weight[selected_pts_mask] if getattr(self, "vote_weight", None) is not None else None
+        new_void_target = self.void_target[selected_pts_mask] if getattr(self, "void_target", None) is not None else None
+        new_void_weight = self.void_weight[selected_pts_mask] if getattr(self, "void_weight", None) is not None else None
 
-        self.densification_postfix(new_xyz, new_features_dc, new_features_rest, new_opacities, new_scaling, new_rotation, new_objects_dc, new_vote_labels, new_vote_conf)
+        self.densification_postfix(new_xyz, new_features_dc, new_features_rest, new_opacities, new_scaling, new_rotation, new_objects_dc, new_vote_labels, new_vote_conf, new_vote_dist, new_vote_weight, new_void_target, new_void_weight)
 
     def densify_and_prune(self, max_grad, min_opacity, extent, max_screen_size):
         grads = self.xyz_gradient_accum / self.denom

@@ -236,13 +236,11 @@ class RealmViewer:
         self.available_models = [
             ("orig", "output/lerf/figurines"),
             ("voteonly", "output/lerf/figurines_voteonly"),
-            ("voteonly_canonical", "output/lerf/figurines_voteonly_canonical_t02"),
             ("vote_hard", "output/lerf/figurines_vote_hard"),
             ("vote_soft", "output/lerf/figurines_vote_soft"),
             ("vote_conf", "output/lerf/figurines_vote_conf"),
             ("vote_st", "output/lerf/figurines_vote_st"),
             ("vote_st_geom", "output/lerf/figurines_vote_st_geom"),
-            ("vote_void", "output/lerf/figurines_vote_void"),
             ("VS", "output/lerf/figurines_vs"),
             ("D2", "output/lerf/figurines_d2"),
             ("DG", "output/lerf/figurines_dg"),
@@ -2357,7 +2355,6 @@ INDEX_HTML = r"""<!DOCTYPE html>
           <select id="model_select">
             <option value="orig">orig</option>
             <option value="voteonly">voteonly</option>
-            <option value="voteonly_canonical">voteonly_canonical</option>
             <option value="VS">VS</option>
             <option value="D2">D2</option>
             <option value="DG">DG</option>
